@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
-import { Activity, AppWindow, Code2, Cpu, Gauge, Layers, ShieldCheck, Monitor, HardDrive, LayoutGrid, Power, Sparkles, Wifi, type IconType } from './icons';
+import { Circuitry, Activity, AppWindow, Code2, Cpu, Gauge, Layers, ShieldCheck, Monitor, HardDrive, LayoutGrid, Power, Sparkles, Wifi, type IconType } from './icons';
 import { formatBytes } from '../../shared/format';
 import { useStore } from '../lib/store';
 import { Switch } from './ui';
 
-export type PageId = 'storage' | 'gpu' | 'overview' | 'junk' | 'developer' | 'large' | 'tidy' | 'apps' | 'activity' | 'startup' | 'network' | 'performance' | 'privacy';
+export type PageId = 'hardware' | 'storage' | 'gpu' | 'overview' | 'junk' | 'developer' | 'large' | 'tidy' | 'apps' | 'activity' | 'startup' | 'network' | 'performance' | 'privacy';
 
 export const NAV: { section: string; items: { id: PageId; label: string; icon: IconType; tone: string; advanced?: boolean }[] }[] = [
   { section: '', items: [{ id: 'overview', label: 'Home', icon: LayoutGrid, tone: 'gray' }] },
@@ -28,6 +28,10 @@ export const NAV: { section: string; items: { id: PageId; label: string; icon: I
       { id: 'network', label: 'Internet', icon: Wifi, tone: 'teal' },
       { id: 'performance', label: 'Speed & health', icon: Gauge, tone: 'red' },
     ],
+  },
+  {
+    section: 'Your PC',
+    items: [{ id: 'hardware', label: 'Hardware', icon: Circuitry, tone: 'gray' }],
   },
   {
     section: 'Protect',

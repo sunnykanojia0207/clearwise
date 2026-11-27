@@ -411,6 +411,61 @@ export interface BrowserReport {
   canOpen: boolean;
 }
 
+export interface HardwareInventory {
+  system: { maker: string; model: string; family: string; laptop: boolean; os: string; version: string; build: string; installed: number };
+  board: { maker: string; product: string; version: string; biosMaker: string; bios: string; biosDate: number | null };
+  cpu: { name: string; maker: string; cores: number; threads: number; baseMhz: number; l2: number; l3: number; socket: string; voltage: number | null; virt: boolean };
+  memory: {
+    slots: number;
+    maxBytes: number;
+    modules: { slot: string; size: number; ratedMts: number; runningMts: number; maker: string; part: string; type: string; form: string; volts: number | null }[];
+  };
+  disks: {
+    id: string;
+    name: string;
+    media: string;
+    bus: string;
+    size: number;
+    health: string;
+    firmware: string;
+    volumes: { letter: string; label: string; size: number; free: number }[];
+  }[];
+  displays: { name: string; maker: string; width: number; height: number; hz: number; scale: number; inches: number | null; connection: string; year: number | null }[];
+  battery: { name: string; maker: string; chemistry: string; designMwh: number; fullMwh: number } | null;
+  keyboards: string[];
+  pointing: string[];
+  audio: string[];
+  cameras: string[];
+  bluetooth: string[];
+  network: { name: string; chip: string; status: string; speed: string; media: string }[];
+  usb: { kind: string; name: string }[];
+  /** Cooling devices registered with Windows (speed is rarely reported). */
+  fans: number;
+}
+
+export interface HardwareSensors {
+  cpuUsage: number;
+  /** Real current clock from the processor performance counter. */
+  cpuMhz: number | null;
+  /** ACPI thermal zones, in °C. */
+  thermalZones: { name: string; c: number }[];
+  battery: { volts: number; watts: number; amps: number; remainingMwh: number; pluggedIn: boolean; charging: boolean; discharging: boolean } | null;
+  memUsedBytes: number;
+  memTotalBytes: number;
+  gpus: { name: string; tempC: number | null; usage: number | null; watts: number | null; clockMhz: number | null; fanPct: number | null; memUsedMb: number | null; memTotalMb: number | null }[];
+}
+
+export interface DiskSensor {
+  id: string;
+  tempC: number | null;
+  tempMax: number | null;
+  wear: number | null;
+  powerOnHours: number | null;
+  readErrors: number | null;
+  writeErrors: number | null;
+  startStops: number | null;
+}
+
 export interface ActionResult {
   ok: boolean;
   cancelled?: boolean;
@@ -461,6 +516,11 @@ export interface ClearwiseApi {
     stopWifiPowerSaving(): Promise<ActionResult>;
     turnOffProxy(): Promise<ActionResult>;
     speedTest(): Promise<SpeedResult>;
+  };
+  hardware: {
+    inventory(): Promise<HardwareInventory>;
+    sensors(): Promise<HardwareSensors>;
+    diskSensors(): Promise<{ disks: DiskSensor[]; cancelled?: boolean }>;
   };
   gpu: {
     snapshot(): Promise<GpuSnapshot>;

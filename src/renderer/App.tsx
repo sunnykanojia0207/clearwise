@@ -15,6 +15,7 @@ import { TidyPage } from './pages/Tidy';
 import { PrivacyPage } from './pages/Privacy';
 import { GpuPage } from './pages/Gpu';
 import { StoragePage } from './pages/Storage';
+import { HardwarePage } from './pages/Hardware';
 import { NetworkPage } from './pages/Network';
 import { PerformancePage } from './pages/Performance';
 
@@ -31,6 +32,7 @@ function Layout() {
       <Sidebar page={page} go={setPage} />
       {page === 'overview' && <Overview go={setPage} />}
       {page === 'storage' && <StoragePage />}
+      {page === 'hardware' && <HardwarePage />}
       {page === 'junk' && <JunkPage />}
       {page === 'developer' && <DeveloperPage />}
       {page === 'large' && <LargeFilesPage />}

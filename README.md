@@ -12,7 +12,7 @@ One button checks your PC, explains what is wrong in plain words, and fixes it w
 ![Electron](https://img.shields.io/badge/Electron-45-47848f.svg)
 ![React](https://img.shields.io/badge/React-19-149eca.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6.svg)
-![Tests](https://img.shields.io/badge/tests-43%20passing-22a559.svg)
+![Tests](https://img.shields.io/badge/tests-45%20passing-22a559.svg)
 
 [Features](#features) · [Screenshots](#screenshots) · [Getting started](#getting-started) · [Safety](#safety-model) · [Architecture](#architecture) · [Contributing](#contributing)
 
@@ -68,6 +68,11 @@ A single scan covers junk files, free space, memory, startup apps, power setting
 | **Startup apps** | Turn startup programs on or off with the same reversible switch Task Manager uses. |
 | **Internet** | Connection details, speed and latency test, one-click *Fix internet problems*, Wi-Fi power-saving fix, and a hosts/proxy safety check. Advanced: DNS benchmark and switch, TCP auto-tuning, network reset. |
 | **Speed & health** | Boot time, drive health and wear, battery capacity, antivirus status, failed updates explained, driver problems, pending restart, reliability score, power plans, hibernation, deep Windows cleanup (Windows.old, update leftovers), fixes by symptom (Windows Update stuck, Store broken, print queue, drive errors, search index), reduced animations. |
+
+### Your PC
+| Area | What it does |
+|---|---|
+| **Hardware** | Every component with live readings: processor usage, real clock speed and firmware voltage; system and GPU temperatures as gauges with history; battery voltage, current, power and health; memory sticks per slot (brand, part number, speed, channel); drives with health, usage and, with one admin prompt, temperature, wear and power-on hours; displays, motherboard and BIOS, keyboard and pointing devices, audio, camera, network, Bluetooth and USB. Readings Windows does not expose (often fan speed) are labelled as not reported, never estimated. |
 
 ### Protect
 | Area | What it does |

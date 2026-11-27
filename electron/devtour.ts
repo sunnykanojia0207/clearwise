@@ -61,7 +61,7 @@ export async function runTour(win: BrowserWindow, dir: string) {
         continue;
       }
       await nav(page);
-      await sleep(page === 'Storage' ? 45_000 : 12_000);
+      await sleep(page === 'Storage' ? 45_000 : page === 'Hardware' ? 25_000 : 12_000);
       await shot(`only-${page.toLowerCase().replace(/\W+/g, '-')}`, true);
     }
     return;

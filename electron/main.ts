@@ -16,6 +16,7 @@ import { gentleScans, health } from './features/health';
 import { appDataSize, automaticPagefile, folderSizes, freeUpOneDrive, limitRestorePoints, oneDriveFolders, storageOverview, systemStorage } from './features/storage';
 import { whoIsLocking } from './features/locks';
 import { browserReport, openBrowserPage } from './features/browsers';
+import { diskSensors, hardwareInventory, hardwareSensors } from './features/hardware';
 import { DRIVER_PAGES, gpuSnapshot, setGpuPreference, setHardwareScheduling } from './features/gpu';
 import { autoCleanEnabled, safetyCheck, setAutoClean, setVisualEffectsReduced, turnOffProxy, visualEffectsReduced } from './features/extras';
 import { CATALOG } from './features/junkCatalog';
@@ -222,6 +223,25 @@ function registerIpc() {
   handle('net:proxyOff', () => turnOffProxy());
   handle('net:speed', () => net.speedTest());
 
+  // Hardware inventory is slow (~15 s of Windows queries) and rarely changes:
+  // read it once in the background after launch and reuse it.
+  let baseMhz = 0;
+  let inventory: ReturnType<typeof hardwareInventory> | null = null;
+  const getInventory = () =>
+    (inventory ??= hardwareInventory().then(
+      (inv) => {
+        baseMhz = inv.cpu.baseMhz;
+        return inv;
+      },
+      (e) => {
+        inventory = null;
+        throw e;
+      },
+    ));
+  setTimeout(() => void getInventory().catch(() => undefined), 8000);
+  handle('hw:inventory', () => getInventory());
+  handle('hw:sensors', () => hardwareSensors(baseMhz));
+  handle('hw:disks', () => diskSensors());
   handle('gpu:snapshot', () => gpuSnapshot(fileIcon));
   handle('gpu:pref', (_e, p, pref) => {
     const v = str(pref, 10);

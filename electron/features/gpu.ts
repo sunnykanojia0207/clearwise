@@ -100,7 +100,7 @@ export function parsePreference(v: string | undefined): GpuPreference {
   return m?.[1] === '2' ? 'high' : m?.[1] === '1' ? 'saving' : 'auto';
 }
 
-async function nvidiaSmi() {
+export async function nvidiaSmi() {
   const exe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'nvidia-smi.exe');
   try {
     await fs.access(exe);

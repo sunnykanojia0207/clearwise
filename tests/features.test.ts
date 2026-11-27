@@ -127,3 +127,29 @@ describe('gpu helpers', async () => {
     expect(vendorOf('1002')).toBe('amd');
   });
 });
+
+describe('hardware helpers', async () => {
+  const { memoryType, cpuVolts, connectionName } = await import('../electron/features/hardware');
+  it('decodes SMBIOS memory types, processor voltage and display connections', () => {
+    expect(memoryType(26)).toBe('DDR4');
+    expect(memoryType(34)).toBe('DDR5');
+    expect(memoryType(999)).toBe('RAM');
+    expect(cpuVolts(8)).toBe(0.8);
+    expect(cpuVolts(0)).toBeNull();
+    expect(cpuVolts(0x80 | 3)).toBeNull(); // bit 7 set: a capability mask, not a reading
+    expect(connectionName(-2147483648)).toBe('Built-in');
+    expect(connectionName(5)).toBe('HDMI');
+    expect(connectionName(10)).toBe('DisplayPort');
+    expect(connectionName(null)).toBe('');
+  });
+});
+
+describe('battery chemistry', async () => {
+  const { chemistry } = await import('../electron/features/hardware');
+  it('maps report strings and codes', () => {
+    expect(chemistry('LiON')).toBe('Lithium-ion');
+    expect(chemistry('LIon')).toBe('Lithium-ion');
+    expect(chemistry('LiP')).toBe('Lithium-polymer');
+    expect(chemistry(6)).toBe('Lithium-ion');
+  });
+});

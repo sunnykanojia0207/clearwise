@@ -50,6 +50,11 @@ const api: ClearwiseApi = {
     turnOffProxy: () => call('net:proxyOff'),
     speedTest: () => call('net:speed'),
   },
+  hardware: {
+    inventory: () => call('hw:inventory'),
+    sensors: () => call('hw:sensors'),
+    diskSensors: () => call('hw:disks'),
+  },
   gpu: {
     snapshot: () => call('gpu:snapshot'),
     setPreference: (exePath, pref) => call('gpu:pref', exePath, pref),

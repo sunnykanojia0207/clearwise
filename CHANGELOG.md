@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-11-27
+
+### Added
+- **Hardware** section: live processor, temperature, GPU, battery and memory gauges with history; detailed cards for processor, memory (per-slot sticks), storage (health, usage, admin-only temperature and wear), displays, motherboard and BIOS, battery, input, audio and camera, network and Bluetooth, USB devices and Windows.
+- Hardware inventory is read once in the background after launch, so the page opens instantly.
+
 ## [1.0.0] - 2026-11-27
 
 ### Added
