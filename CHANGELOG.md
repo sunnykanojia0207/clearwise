@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-11-27
+
+### Added
+- **Windows updates** page: pending Windows and driver updates from Windows' own update service, install in one step, and recent history with failures explained.
+- **Tray icon and alerts**: optional; warns when the drive is almost full, the PC stays very hot, or memory stays full. Quick actions: open, Check my PC, quick clean.
+- **Cleanup history**: every cleanup is logged with the space it freed; total shown on Home and in Settings.
+- **Save a PC report**: a self-contained HTML report of hardware, health and findings, from Home or Hardware.
+- **Search (Ctrl+K)**: type what you need and jump to it.
+- **Settings** page: theme, tray, start with Windows, alerts, history.
+
 ## [1.1.0] - 2026-11-27
 
 ### Added

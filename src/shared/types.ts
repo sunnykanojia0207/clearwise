@@ -466,6 +466,46 @@ export interface DiskSensor {
   startStops: number | null;
 }
 
+/** A page id in the renderer (kept as a string so the main process does not depend on UI code). */
+export type NavPage = string;
+
+export interface AppSettings {
+  theme: 'system' | 'light' | 'dark';
+  /** Keep running in the tray when the window is closed. */
+  tray: boolean;
+  alerts: { disk: boolean; heat: boolean; memory: boolean };
+}
+
+export interface CleanupRecord {
+  at: number;
+  kind: 'junk' | 'dev' | 'projects' | 'large' | 'duplicates' | 'auto' | 'quick';
+  label: string;
+  freedBytes: number;
+  items: number;
+}
+
+export interface WindowsUpdateItem {
+  id: string;
+  title: string;
+  kind: 'software' | 'driver';
+  /** Largest possible download; the real one is often much smaller. */
+  size: number;
+  downloaded: boolean;
+  mandatory: boolean;
+  reboot: boolean;
+  kb: string;
+  categories: string;
+  description: string;
+}
+
+export interface UpdateHistoryItem {
+  title: string;
+  at: number;
+  /** 2 succeeded, 3 succeeded with errors, 4 failed, 5 aborted. */
+  result: number;
+  code: string;
+}
+
 export interface ActionResult {
   ok: boolean;
   cancelled?: boolean;
@@ -477,12 +517,29 @@ export type DnsPresetId = 'cloudflare' | 'google' | 'quad9' | 'opendns' | 'adgua
 export interface ClearwiseApi {
   platform: string;
   onProgress(cb: (e: ProgressEvent) => void): () => void;
+  /** The tray or a notification asks the window to open a page (and optionally run an action). */
+  onNavigate(cb: (e: { page: NavPage; action?: string }) => void): () => void;
+  settings: {
+    get(): Promise<AppSettings & { startWithWindows: boolean; canStartWithWindows: boolean; version: string }>;
+    set(patch: Partial<AppSettings> & { startWithWindows?: boolean }): Promise<AppSettings>;
+  };
+  history: {
+    list(): Promise<CleanupRecord[]>;
+    clear(): Promise<void>;
+  };
+  updates: {
+    pending(): Promise<WindowsUpdateItem[]>;
+    history(): Promise<UpdateHistoryItem[]>;
+    install(ids: string[]): Promise<ActionResult & { reboot?: boolean }>;
+    openSettings(): Promise<void>;
+  };
   app: {
     isAdmin(): Promise<boolean>;
     drives(): Promise<DriveInfo[]>;
     pickFolder(): Promise<string | null>;
     reveal(path: string): Promise<void>;
     defaultRoots(): Promise<string[]>;
+    saveReport(html: string, fileName: string): Promise<string | null>;
   };
   junk: {
     list(): Promise<CategoryInfo[]>;

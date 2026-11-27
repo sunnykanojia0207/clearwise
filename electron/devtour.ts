@@ -52,6 +52,15 @@ export async function runTour(win: BrowserWindow, dir: string) {
   if (only) {
     // Selected pages: CLEARWISE_TOUR_ONLY="Storage,Privacy". "Check" runs Check my PC first.
     for (const page of only.split(',')) {
+      if (page === 'Palette') {
+        await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))`);
+        await sleep(400);
+        await js(`(() => { const i = document.querySelector('.palette input'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'battery'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+        await sleep(600);
+        await shot('only-palette');
+        await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))`);
+        continue;
+      }
       if (page === 'Check') {
         await nav('Home');
         await clickButton('Check my PC');

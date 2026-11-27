@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { buildReport } from '../lib/report';
 import { CheckCircle2, ChevronRight, Lightbulb, Cpu, HardDrive, Info, MemoryStick, ShieldCheck, Sparkles, Wifi } from '../components/icons';
 import { api } from '../lib/api';
 import { errorText, useAsync, useInterval } from '../lib/hooks';
@@ -31,12 +32,38 @@ export function Overview({ go }: { go: (p: PageId) => void }) {
     }, () => undefined);
   }, 2000);
   const [net] = useAsync(() => api.network.status(), []);
+  const [history, reloadHistory] = useAsync(() => api.history.list(), []);
+  const [saving, setSaving] = useState(false);
+  const freedTotal = (history.data ?? []).reduce((a, h) => a + h.freedBytes, 0);
+
+  const saveReport = async () => {
+    setSaving(true);
+    try {
+      const { html, fileName } = await buildReport(check?.findings);
+      const where = await api.app.saveReport(html, fileName);
+      if (where) toast('Report saved. It opens in any web browser.');
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+    setSaving(false);
+  };
+
+  // "Check my PC" from the tray or search.
+  const autoCheck = memo.autoCheck as number | undefined;
+  useEffect(() => {
+    if (autoCheck && !running) {
+      setMemo('autoCheck', undefined);
+      void start();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoCheck]);
 
   const start = async () => {
     setRunning(true);
     try {
       const findings = await runCheckup(() => scanJunk('main'), (ids) => cleanJunk(ids, 'main'), setStepId);
       setMemo('checkup', { findings, at: Date.now(), fixed: [] } satisfies CheckState);
+      void reloadHistory();
     } catch (e) {
       toast(errorText(e), 'error');
     }
@@ -157,6 +184,9 @@ export function Overview({ go }: { go: (p: PageId) => void }) {
                 <Button size="md" variant={autoFixes.length ? 'secondary' : 'primary'} onClick={start} disabled={!!fixing}>
                   Check again
                 </Button>
+                <Button size="md" variant="plain" loading={saving} onClick={saveReport}>
+                  Save report
+                </Button>
               </div>
             </div>
           </>
@@ -240,12 +270,23 @@ export function Overview({ go }: { go: (p: PageId) => void }) {
             <Meter value={diskUsed} label="Drive used" />
             <div className="t-callout c-3">{stats ? (diskUsed > 0.9 ? 'Almost full' : diskUsed > 0.75 ? 'Getting full' : 'Enough room') : ' '}</div>
           </button>
-          <button className="stat" style={delay(3)} onClick={() => go('network')}>
+          <button className="stat" style={delay(3)} onClick={() => go('settings')}>
+            <div className="stat-head">
+              <Sparkles size={15} aria-hidden /> Freed so far
+            </div>
+            <div className="stat-value">
+              {history.data ? formatBytes(freedTotal, 1).split('\u00a0')[0] : <Skel w={50} h={22} />}
+              {history.data && <small>{formatBytes(freedTotal, 1).split('\u00a0')[1] ?? ''}</small>}
+            </div>
+            <div className="spacer" />
+            <div className="t-callout c-3">{history.data?.length ? `${plural(history.data.length, 'cleanup')}, last ${timeAgo(history.data[0].at)}` : 'No cleanups yet'}</div>
+          </button>
+          <button className="stat" style={delay(4)} onClick={() => go('network')}>
             <div className="stat-head">
               <Wifi size={15} aria-hidden /> Internet
             </div>
             <div className="stat-value" style={{ fontSize: 19 }}>
-              {net.data ? <span className="truncate" style={{ display: 'block' }}>{net.data.connected ? net.data.wifi?.ssid || 'Connected by cable' : 'Not connected'}</span> : <Skel w={120} h={20} />}
+              {net.data ? <span className="truncate" style={{ display: 'block' }}>{net.data.connected ? net.data.wifi?.ssid || 'Wired' : 'Not connected'}</span> : <Skel w={120} h={20} />}
             </div>
             <div className="spacer" />
             <div className="t-callout c-3 truncate">

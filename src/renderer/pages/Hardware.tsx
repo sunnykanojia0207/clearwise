@@ -25,6 +25,7 @@ import { api } from '../lib/api';
 import { errorText } from '../lib/hooks';
 import { useStore } from '../lib/store';
 import { PageShell } from '../components/Shell';
+import { buildReport } from '../lib/report';
 import { Badge, Button, Note, Skel, Sparkline } from '../components/ui';
 import { formatBytes, timeAgo } from '../../shared/format';
 import type { DiskSensor, HardwareInventory, HardwareSensors } from '../../shared/types';
@@ -162,7 +163,26 @@ export function HardwarePage() {
   const memPct = s ? s.memUsedBytes / s.memTotalBytes : 0;
 
   return (
-    <PageShell title="Hardware">
+    <PageShell
+      title="Hardware"
+      actions={
+        inv && (
+          <Button
+            size="md"
+            onClick={async () => {
+              try {
+                const { html, fileName } = await buildReport((memo.checkup as { findings?: import('../lib/checkup').Finding[] } | undefined)?.findings);
+                if (await api.app.saveReport(html, fileName)) toast('Report saved. It opens in any web browser.');
+              } catch (e) {
+                toast(errorText(e), 'error');
+              }
+            }}
+          >
+            Save report
+          </Button>
+        )
+      }
+    >
       <p className="page-intro">Everything inside your PC and how it is doing right now. Live readings refresh every 3 seconds. Some sensors, like fan speed, are only shown if your PC's manufacturer reports them to Windows.</p>
 
       {error && (

@@ -1653,3 +1653,77 @@ button.stat:active {
 @media (max-width: 1100px) {
   .hw-grid { grid-template-columns: 1fr; }
 }
+
+/* Search */
+.nav-search {
+  -webkit-app-region: no-drag;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 12px 4px;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: var(--fill);
+  color: var(--text-3);
+  font-size: 12.5px;
+  text-align: left;
+  transition: background var(--dur) var(--ease);
+}
+.nav-search:hover { background: var(--fill-hover); color: var(--text-2); }
+.nav-search span { flex: 1; }
+kbd {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--hairline);
+  color: var(--text-2);
+}
+.palette-backdrop { align-items: start; padding-top: 12vh; }
+.palette {
+  width: 600px;
+  max-width: calc(100vw - 48px);
+  background: var(--surface);
+  border-radius: var(--r-panel);
+  box-shadow: var(--shadow-2);
+  overflow: hidden;
+  animation: pop 220ms var(--ease);
+}
+.palette-input {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--separator);
+  color: var(--text-3);
+}
+.palette-input input {
+  flex: 1;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 15px;
+  color: var(--text);
+}
+.palette-list { list-style: none; margin: 0; padding: 6px; max-height: 420px; overflow-y: auto; }
+.palette-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--r-ctl);
+  font-weight: 520;
+}
+.palette-list li.active { background: var(--accent-soft); color: var(--text); }
+.palette-empty { color: var(--text-3); font-weight: 400 !important; }
+.bento-live { grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); }
+
+/* Compact sidebar so every section fits at common window heights. */
+.nav-item { height: 30px; }
+.nav-section { padding: 12px 10px 4px; }
+.sidebar-head { height: 50px; }
+.sidebar-foot { padding: 10px 18px 12px; }

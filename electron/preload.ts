@@ -10,12 +10,32 @@ const api: ClearwiseApi = {
     ipcRenderer.on('progress', listener);
     return () => ipcRenderer.removeListener('progress', listener);
   },
+  onNavigate(cb) {
+    const listener = (_e: IpcRendererEvent, data: { page: string; action?: string }) => cb(data);
+    ipcRenderer.on('navigate', listener);
+    return () => ipcRenderer.removeListener('navigate', listener);
+  },
+  settings: {
+    get: () => call('settings:get'),
+    set: (patch) => call('settings:set', patch),
+  },
+  history: {
+    list: () => call('history:list'),
+    clear: () => call('history:clear'),
+  },
+  updates: {
+    pending: () => call('wu:pending'),
+    history: () => call('wu:history'),
+    install: (ids) => call('wu:install', ids),
+    openSettings: () => call('wu:openSettings'),
+  },
   app: {
     isAdmin: () => call('app:isAdmin'),
     drives: () => call('app:drives'),
     pickFolder: () => call('app:pickFolder'),
     reveal: (p) => call('app:reveal', p),
     defaultRoots: () => call('app:defaultRoots'),
+    saveReport: (html, fileName) => call('app:saveReport', html, fileName),
   },
   junk: {
     list: () => call('junk:list'),

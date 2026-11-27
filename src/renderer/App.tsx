@@ -16,12 +16,36 @@ import { PrivacyPage } from './pages/Privacy';
 import { GpuPage } from './pages/Gpu';
 import { StoragePage } from './pages/Storage';
 import { HardwarePage } from './pages/Hardware';
+import { UpdatesPage } from './pages/Updates';
+import { SettingsPage } from './pages/Settings';
+import { CommandPalette } from './components/CommandPalette';
 import { NetworkPage } from './pages/Network';
 import { PerformancePage } from './pages/Performance';
 
 function Layout() {
   const [page, setPage] = useState<PageId>('overview');
-  const { setIsAdmin } = useStore();
+  const [palette, setPalette] = useState(false);
+  const { setIsAdmin, setMemo } = useStore();
+
+  const go = (p: PageId, action?: string) => {
+    setPage(p);
+    if (action === 'check') setMemo('autoCheck', Date.now());
+  };
+
+  // Ctrl+K opens search from anywhere.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPalette((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // The tray and notifications can open a page.
+  useEffect(() => api.onNavigate((e) => go(e.page as PageId, e.action)), []);
 
   useEffect(() => {
     api.app.isAdmin().then(setIsAdmin, () => setIsAdmin(false));
@@ -29,9 +53,11 @@ function Layout() {
 
   return (
     <div className="app">
-      <Sidebar page={page} go={setPage} />
+      <Sidebar page={page} go={setPage} onSearch={() => setPalette(true)} />
       {page === 'overview' && <Overview go={setPage} />}
       {page === 'storage' && <StoragePage />}
+      {page === 'updates' && <UpdatesPage />}
+      {page === 'settings' && <SettingsPage />}
       {page === 'hardware' && <HardwarePage />}
       {page === 'junk' && <JunkPage />}
       {page === 'developer' && <DeveloperPage />}
@@ -44,6 +70,7 @@ function Layout() {
       {page === 'startup' && <StartupPage />}
       {page === 'network' && <NetworkPage />}
       {page === 'performance' && <PerformancePage />}
+      <CommandPalette open={palette} onClose={() => setPalette(false)} go={go} />
       <ConfirmSheet />
       <Toasts />
     </div>

@@ -12,7 +12,7 @@ One button checks your PC, explains what is wrong in plain words, and fixes it w
 ![Electron](https://img.shields.io/badge/Electron-45-47848f.svg)
 ![React](https://img.shields.io/badge/React-19-149eca.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6.svg)
-![Tests](https://img.shields.io/badge/tests-45%20passing-22a559.svg)
+![Tests](https://img.shields.io/badge/tests-46%20passing-22a559.svg)
 
 [Features](#features) · [Screenshots](#screenshots) · [Getting started](#getting-started) · [Safety](#safety-model) · [Architecture](#architecture) · [Contributing](#contributing)
 
@@ -68,6 +68,16 @@ A single scan covers junk files, free space, memory, startup apps, power setting
 | **Startup apps** | Turn startup programs on or off with the same reversible switch Task Manager uses. |
 | **Internet** | Connection details, speed and latency test, one-click *Fix internet problems*, Wi-Fi power-saving fix, and a hosts/proxy safety check. Advanced: DNS benchmark and switch, TCP auto-tuning, network reset. |
 | **Speed & health** | Boot time, drive health and wear, battery capacity, antivirus status, failed updates explained, driver problems, pending restart, reliability score, power plans, hibernation, deep Windows cleanup (Windows.old, update leftovers), fixes by symptom (Windows Update stuck, Store broken, print queue, drive errors, search index), reduced animations. |
+
+### Everyday helpers
+| Area | What it does |
+|---|---|
+| **Windows updates** | Pending Windows and driver updates from Windows' own update service, installed in one step, with recent history and failures explained in plain words. |
+| **Tray and alerts** | Optional tray icon with quick actions, and notifications when the drive is almost full, the PC stays very hot, or memory stays full. |
+| **Cleanup history** | Every cleanup is logged with the space it freed. |
+| **PC report** | Saves a self-contained HTML report of hardware, health and findings to share with someone helping you. |
+| **Search** | Press Ctrl+K and type what you need, like "battery" or "uninstall". |
+| **Settings** | Theme, tray, start with Windows, alerts and history. |
 
 ### Your PC
 | Area | What it does |

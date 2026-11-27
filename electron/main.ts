@@ -21,6 +21,9 @@ import { DRIVER_PAGES, gpuSnapshot, setGpuPreference, setHardwareScheduling } fr
 import { autoCleanEnabled, safetyCheck, setAutoClean, setVisualEffectsReduced, turnOffProxy, visualEffectsReduced } from './features/extras';
 import { CATALOG } from './features/junkCatalog';
 import { Notification } from 'electron';
+import { addHistory, clearHistory, getSettings, readHistory, saveSettings } from './lib/store';
+import { setStartWithWindows, setTray, startedHidden, startMonitor, startsWithWindows, trayActive } from './features/tray';
+import { installUpdates, pendingUpdates, updateHistory } from './features/winupdate';
 import { assertDeletable } from './lib/safety';
 import { deleteTree } from './lib/fsutil';
 import { isAdmin } from './lib/ps';
@@ -28,14 +31,33 @@ import type { CleanSummary, DnsPresetId, MaintenanceTask, ProgressEvent } from '
 
 const DEV_URL = process.env.VITE_DEV_SERVER_URL;
 let win: BrowserWindow | null = null;
+let quitting = false;
+
+/** Shows the window (creating it if needed) and optionally opens a page. */
+function showWindow(page?: string, action?: string) {
+  if (!win || win.isDestroyed()) createWindow();
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+  if (page) {
+    const send = () => win?.webContents.send('navigate', { page, action });
+    if (win.webContents.isLoading()) win.webContents.once('did-finish-load', send);
+    else send();
+  }
+}
+
+/** Safe, non-admin junk cleanup used by the weekly task and the tray. */
+async function quickClean(kind: 'auto' | 'quick'): Promise<{ freed: number; message: string }> {
+  const ids = CATALOG.filter((c) => c.defaultSelected && c.risk === 'safe' && !c.requiresAdmin).map((c) => c.id);
+  const s = await cleanCategories(ids, () => undefined).catch(() => null);
+  const freed = s?.freedBytes ?? 0;
+  await addHistory({ kind, label: kind === 'auto' ? 'Weekly automatic clean' : 'Quick clean from the tray', freedBytes: freed, items: s?.deletedFiles ?? 0 }).catch(() => undefined);
+  return { freed, message: freed > 0 ? `Freed ${(freed / 1024 ** 3).toFixed(2)} GB of junk files.` : 'Nothing needed cleaning.' };
+}
 
 if (!app.requestSingleInstanceLock()) app.quit();
-app.on('second-instance', () => {
-  if (win) {
-    if (win.isMinimized()) win.restore();
-    win.focus();
-  }
-});
+app.on('second-instance', () => showWindow());
 
 const overlay = () => ({
   color: '#00000000',
@@ -64,7 +86,16 @@ function createWindow() {
       spellcheck: false,
     },
   });
-  win.once('ready-to-show', () => win?.show());
+  win.once('ready-to-show', () => {
+    // Launched at sign-in with the tray on: stay in the tray until clicked.
+    if (!(startedHidden() && trayActive())) win?.show();
+  });
+  win.on('close', (e) => {
+    if (!quitting && trayActive()) {
+      e.preventDefault();
+      win?.hide();
+    }
+  });
   const tourDir = process.env.CLEARWISE_TOUR;
   if (tourDir && !app.isPackaged) {
     win.webContents.once('did-finish-load', () => {
@@ -172,7 +203,12 @@ function registerIpc() {
   handle('junk:list', () => listCategories());
   const scopeOf = (v: unknown) => (v === 'dev' ? 'dev' : 'main');
   handle('junk:scan', (_e, v, scope) => scanCategories(ids(v), emit, scopeOf(scope)));
-  handle('junk:clean', (_e, v, scope) => cleanCategories(ids(v), emit, scopeOf(scope)));
+  handle('junk:clean', async (_e, v, scope) => {
+    const sc = scopeOf(scope);
+    const s = await cleanCategories(ids(v), emit, sc);
+    await addHistory({ kind: sc === 'dev' ? 'dev' : 'junk', label: sc === 'dev' ? 'Developer caches' : 'Junk files', freedBytes: s.freedBytes, items: s.deletedFiles }).catch(() => undefined);
+    return s;
+  });
 
   handle('projects:scan', async (_e, v) => {
     projectScan?.abort();
@@ -182,7 +218,11 @@ function registerIpc() {
     for (const it of items) projectPaths.set(it.id, it.paths);
     return items;
   });
-  handle('projects:clean', (_e, v) => deletePaths(projectPaths, ids(v), 'clean'));
+  handle('projects:clean', async (_e, v) => {
+    const s = await deletePaths(projectPaths, ids(v), 'clean');
+    await addHistory({ kind: 'projects', label: 'Project build folders', freedBytes: s.freedBytes, items: Object.keys(s.perItem).length }).catch(() => undefined);
+    return s;
+  });
   handle('projects:cancel', () => projectScan?.abort());
 
   handle('large:scan', async (_e, roots, min) => {
@@ -194,11 +234,45 @@ function registerIpc() {
     for (const it of items) largePaths.set(it.id, it.path);
     return items;
   });
-  handle('large:remove', (_e, v) => deletePaths(new Map([...largePaths].map(([k, p]) => [k, [p]])), ids(v), 'clean').then((s) => {
+  handle('large:remove', (_e, v) => deletePaths(new Map([...largePaths].map(([k, p]) => [k, [p]])), ids(v), 'clean').then(async (s) => {
     for (const id of Object.keys(s.perItem)) largePaths.delete(id);
+    await addHistory({ kind: 'large', label: 'Big files', freedBytes: s.freedBytes, items: s.deletedFiles }).catch(() => undefined);
     return s;
   }));
   handle('large:cancel', () => largeScan?.abort());
+
+  handle('settings:get', async () => ({ ...(await getSettings()), startWithWindows: startsWithWindows(), canStartWithWindows: app.isPackaged, version: app.getVersion() }));
+  handle('settings:set', async (_e, raw) => {
+    const p = (raw ?? {}) as Record<string, unknown>;
+    const patch: Parameters<typeof saveSettings>[0] = {};
+    if (p.theme === 'system' || p.theme === 'light' || p.theme === 'dark') patch.theme = p.theme;
+    if (typeof p.tray === 'boolean') patch.tray = p.tray;
+    if (p.alerts && typeof p.alerts === 'object') {
+      const a = p.alerts as Record<string, unknown>;
+      patch.alerts = {} as never;
+      for (const k of ['disk', 'heat', 'memory'] as const) if (typeof a[k] === 'boolean') (patch.alerts as Record<string, boolean>)[k] = a[k] as boolean;
+    }
+    const s = await saveSettings(patch);
+    if (patch.theme) nativeTheme.themeSource = s.theme;
+    if (patch.tray !== undefined) setTray(s.tray, trayHooks);
+    if (typeof p.startWithWindows === 'boolean') setStartWithWindows(p.startWithWindows);
+    return s;
+  });
+  handle('history:list', () => readHistory());
+  handle('history:clear', () => clearHistory());
+  handle('wu:pending', () => pendingUpdates());
+  handle('wu:history', () => updateHistory());
+  handle('wu:install', (_e, v) => installUpdates(ids(v)));
+  handle('wu:openSettings', () => shell.openExternal('ms-settings:windowsupdate'));
+  handle('app:saveReport', async (_e, html, name) => {
+    const body = str(html, 5_000_000);
+    const fileName = str(name, 120).replace(/[^\w .-]/g, '') || 'Clearwise report.html';
+    const r = await dialog.showSaveDialog(win!, { title: 'Save PC report', defaultPath: path.join(app.getPath('documents'), fileName), filters: [{ name: 'Web page', extensions: ['html'] }] });
+    if (r.canceled || !r.filePath) return null;
+    await fs.writeFile(r.filePath, body, 'utf8');
+    shell.showItemInFolder(r.filePath);
+    return r.filePath;
+  });
 
   handle('startup:list', () => listStartup(fileIcon));
   handle('startup:set', (_e, id, enabled) => setStartupEnabled(str(id, 64), enabled === true));
@@ -312,6 +386,7 @@ function registerIpc() {
         summary.perItem[id] = { freedBytes: 0, skippedFiles: 1 };
       }
     }
+    await addHistory({ kind: 'duplicates', label: 'Duplicates and shortcuts (to Recycle Bin)', freedBytes: summary.freedBytes, items: summary.deletedFiles }).catch(() => undefined);
     return summary;
   });
   handle('tidy:removeEmpty', async (_e, v) => {
@@ -423,8 +498,8 @@ function registerIpc() {
  * drive is nearly full, then exits. No window is shown.
  */
 async function autoCleanRun() {
-  const ids = CATALOG.filter((c) => c.defaultSelected && c.risk === 'safe' && !c.requiresAdmin).map((c) => c.id);
-  const s = await cleanCategories(ids, () => undefined).catch(() => null);
+  const { freed } = await quickClean('auto');
+  const s = { freedBytes: freed };
   const stats = await sys.systemStats().catch(() => null);
   const low = stats && stats.diskFree / stats.diskTotal < 0.1;
   const body = [
@@ -443,9 +518,28 @@ app.whenReady().then(() => {
   }
   registerIpc();
   createWindow();
+  void getSettings().then((s) => {
+    nativeTheme.themeSource = s.theme;
+    setTray(s.tray, trayHooks);
+    if (startedHidden() && !s.tray) win?.show();
+  });
+  startMonitor(trayHooks);
+});
+
+const trayHooks = {
+  show: (page?: string, action?: string) => showWindow(page, action),
+  quickClean: async () => (await quickClean('quick')).message,
+  quit: () => {
+    quitting = true;
+    app.quit();
+  },
+  getWindow: () => win,
+};
+app.on('before-quit', () => {
+  quitting = true;
 });
 app.on('window-all-closed', () => {
-  if (process.argv.includes('--auto-clean')) return;
+  if (process.argv.includes('--auto-clean') || trayActive()) return;
   projectScan?.abort();
   largeScan?.abort();
   tidyScan?.abort();

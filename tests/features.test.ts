@@ -153,3 +153,12 @@ describe('battery chemistry', async () => {
     expect(chemistry(6)).toBe('Lithium-ion');
   });
 });
+
+describe('windows update history filter', async () => {
+  const { isWindowsHistoryEntry } = await import('../electron/features/winupdate');
+  it('keeps Windows and Defender entries, drops Store app entries', () => {
+    expect(isWindowsHistoryEntry('Security Intelligence Update for Microsoft Defender Antivirus - KB2267602')).toBe(true);
+    expect(isWindowsHistoryEntry('2026-11 Cumulative Update for Windows 11 (KB5050000)')).toBe(true);
+    expect(isWindowsHistoryEntry('9NRZT3Q9R3DL-Microsoft.WindowsAppRuntime.2')).toBe(false);
+  });
+});
