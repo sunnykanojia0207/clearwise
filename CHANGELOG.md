@@ -1,0 +1,19 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
+
+## [1.0.0] - 2026-11-27
+
+### Added
+- **Check my PC**: one scan with plain-language problems and suggestions, Fix buttons and *Fix recommended*.
+- **Storage**: system-drive breakdown, fast folder drill-down, OneDrive free-up, restore-point limit, automatic page file.
+- **Junk files**: about 30 cleanup locations with per-folder details, file ages and "will you need it" notes; weekly automatic cleaning.
+- **Big files**, **Duplicate files** (content hash, empty folders, broken shortcuts) and **Apps** (uninstall, bloatware flags, winget updates).
+- **Developer files** (Advanced): project build folders and package-manager caches.
+- **What's running**: grouped processes with CPU, memory and disk use, explanations, End process and a locked-file finder.
+- **Graphics**: Intel, NVIDIA and AMD GPUs, NVIDIA temperature and power, driver age, per-app GPU preference.
+- **Startup apps**, **Internet** tools and **Speed & health** (boot time, drive and battery health, antivirus, update errors, drivers, maintenance and fixes by symptom).
+- **Privacy**: 13 switches, activity-trace clearing and a browser check.
+- Simple mode by default with an Advanced tools switch; light and dark themes; Windows 11 Mica.
+- Safety guard on every delete, ID-only destructive IPC, sandboxed renderer.
+- 43 unit tests and opt-in read-only system probes.

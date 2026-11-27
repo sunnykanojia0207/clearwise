@@ -3,6 +3,33 @@
   "productName": "Clearwise",
   "version": "1.0.0",
   "description": "A calm, safe cleaner and tune-up utility for Windows.",
+  "license": "MIT",
+  "author": "Sunny Kanojia",
+  "homepage": "https://github.com/sunnykanojia0207/clearwise#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sunnykanojia0207/clearwise.git"
+  },
+  "bugs": {
+    "url": "https://github.com/sunnykanojia0207/clearwise/issues"
+  },
+  "keywords": [
+    "windows",
+    "cleaner",
+    "disk-cleanup",
+    "pc-optimizer",
+    "electron",
+    "react",
+    "typescript",
+    "privacy",
+    "storage"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "os": [
+    "win32"
+  ],
   "private": true,
   "main": "dist-electron/main.js",
   "scripts": {
