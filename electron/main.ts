@@ -1,0 +1,433 @@
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell, type IpcMainInvokeEvent } from 'electron';
+import path from 'node:path';
+import os from 'node:os';
+import { promises as fs } from 'node:fs';
+import { cleanCategories, emptyRecycleBin, fixedDrives, listCategories, recycleBinBytes, scanCategories } from './features/junk';
+import { findProjectJunk } from './features/projects';
+import { findLargeFiles } from './features/large';
+import { listStartup, setStartupEnabled } from './features/startup';
+import * as net from './features/network';
+import * as sys from './features/system';
+import { activitySnapshot, endProcesses } from './features/processes';
+import { listApps, listUpdates, uninstallApp, updateApp } from './features/apps';
+import { findBrokenShortcuts, findDuplicates, findEmptyFolders, removeEmptyTree } from './features/tidy';
+import { clearTraces, listPrivacy, setPrivacy } from './features/privacy';
+import { gentleScans, health } from './features/health';
+import { appDataSize, automaticPagefile, folderSizes, freeUpOneDrive, limitRestorePoints, oneDriveFolders, storageOverview, systemStorage } from './features/storage';
+import { whoIsLocking } from './features/locks';
+import { browserReport, openBrowserPage } from './features/browsers';
+import { DRIVER_PAGES, gpuSnapshot, setGpuPreference, setHardwareScheduling } from './features/gpu';
+import { autoCleanEnabled, safetyCheck, setAutoClean, setVisualEffectsReduced, turnOffProxy, visualEffectsReduced } from './features/extras';
+import { CATALOG } from './features/junkCatalog';
+import { Notification } from 'electron';
+import { assertDeletable } from './lib/safety';
+import { deleteTree } from './lib/fsutil';
+import { isAdmin } from './lib/ps';
+import type { CleanSummary, DnsPresetId, MaintenanceTask, ProgressEvent } from '../src/shared/types';
+
+const DEV_URL = process.env.VITE_DEV_SERVER_URL;
+let win: BrowserWindow | null = null;
+
+if (!app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', () => {
+  if (win) {
+    if (win.isMinimized()) win.restore();
+    win.focus();
+  }
+});
+
+const overlay = () => ({
+  color: '#00000000',
+  symbolColor: nativeTheme.shouldUseDarkColors ? '#f5f5f7' : '#1d1d1f',
+  height: 52,
+});
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1200,
+    height: 800,
+    minWidth: 960,
+    minHeight: 640,
+    title: 'Clearwise',
+    show: false,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: overlay(),
+    backgroundMaterial: 'mica',
+    backgroundColor: '#00000000',
+    icon: path.join(__dirname, '..', 'build', 'icon.png'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      spellcheck: false,
+    },
+  });
+  win.once('ready-to-show', () => win?.show());
+  const tourDir = process.env.CLEARWISE_TOUR;
+  if (tourDir && !app.isPackaged) {
+    win.webContents.once('did-finish-load', () => {
+      void import('./devtour').then(({ runTour }) => runTour(win!, tourDir)).then(() => app.quit());
+    });
+  }
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (e, url) => {
+    if (!DEV_URL || !url.startsWith(DEV_URL)) e.preventDefault();
+  });
+  nativeTheme.on('updated', () => win?.setTitleBarOverlay(overlay()));
+  if (DEV_URL) void win.loadURL(DEV_URL);
+  else void win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+}
+
+// ------------------------------------------------------------ Validation
+const ids = (v: unknown): string[] => {
+  if (!Array.isArray(v) || v.length > 5000 || !v.every((x) => typeof x === 'string' && x.length < 200)) throw new Error('Invalid ids');
+  return v as string[];
+};
+const str = (v: unknown, max = 1000): string => {
+  if (typeof v !== 'string' || v.length > max) throw new Error('Invalid argument');
+  return v;
+};
+const absPaths = (v: unknown): string[] => {
+  if (!Array.isArray(v) || v.length > 50) throw new Error('Invalid folders');
+  return v.map((p) => {
+    const s = str(p, 1024);
+    if (!path.win32.isAbsolute(s)) throw new Error('Folder must be an absolute path');
+    return path.win32.resolve(s);
+  });
+};
+
+const emit = (e: ProgressEvent) => {
+  if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('progress', e);
+};
+const handle = (channel: string, fn: (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown) => ipcMain.handle(channel, fn);
+
+// Items found by the last scans. Deletes are by ID only, so the renderer can
+// never ask for an arbitrary path to be deleted.
+const projectPaths = new Map<string, string[]>();
+const largePaths = new Map<string, string>();
+let projectScan: AbortController | null = null;
+let largeScan: AbortController | null = null;
+let tidyScan: AbortController | null = null;
+// Files / shortcuts / folders found by the last tidy scans, by ID.
+const tidyPaths = new Map<string, string>();
+const emptyPaths = new Map<string, string>();
+
+async function deletePaths(groups: Map<string, string[]>, wanted: string[], task: ProgressEvent['task']): Promise<CleanSummary> {
+  const summary: CleanSummary = { freedBytes: 0, deletedFiles: 0, skippedFiles: 0, adminDeclined: false, perItem: {} };
+  let i = 0;
+  for (const id of wanted) {
+    const paths = groups.get(id);
+    if (!paths) continue;
+    emit({ task, message: path.basename(paths[0]), fraction: i++ / wanted.length });
+    const item = { freedBytes: 0, skippedFiles: 0 };
+    for (const p of paths) {
+      try {
+        const r = await deleteTree(p);
+        item.freedBytes += r.freedBytes;
+        item.skippedFiles += r.skippedFiles;
+        summary.deletedFiles += r.deletedFiles;
+      } catch {
+        item.skippedFiles++;
+      }
+    }
+    summary.perItem[id] = item;
+    summary.freedBytes += item.freedBytes;
+    summary.skippedFiles += item.skippedFiles;
+    groups.delete(id);
+  }
+  emit({ task, message: 'Done', fraction: 1 });
+  return summary;
+}
+
+const iconCache = new Map<string, string | null>();
+async function fileIcon(exe: string): Promise<string | null> {
+  if (iconCache.has(exe)) return iconCache.get(exe)!;
+  const img = await app.getFileIcon(exe, { size: 'normal' }).catch(() => null);
+  const url = img && !img.isEmpty() ? img.toDataURL() : null;
+  iconCache.set(exe, url);
+  return url;
+}
+
+function registerIpc() {
+  handle('app:isAdmin', () => isAdmin());
+  handle('app:drives', () => fixedDrives());
+  handle('app:pickFolder', async () => {
+    const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory'] });
+    return r.canceled ? null : (r.filePaths[0] ?? null);
+  });
+  handle('app:reveal', (_e, p) => {
+    const s = str(p, 1024);
+    if (path.win32.isAbsolute(s)) shell.showItemInFolder(s);
+  });
+  handle('app:defaultRoots', async () => {
+    // Dev screenshot tour only: scan a small folder so the tour finishes quickly.
+    if (process.env.CLEARWISE_TOUR_ROOT && !app.isPackaged) return [process.env.CLEARWISE_TOUR_ROOT];
+    const sysDrive = (process.env.SystemDrive || 'C:').toUpperCase();
+    const others = (await fixedDrives().catch(() => [])).map((d) => d.letter.toUpperCase()).filter((l) => l !== sysDrive);
+    return [os.homedir(), ...others.map((l) => `${l}\\`)];
+  });
+
+  handle('junk:list', () => listCategories());
+  const scopeOf = (v: unknown) => (v === 'dev' ? 'dev' : 'main');
+  handle('junk:scan', (_e, v, scope) => scanCategories(ids(v), emit, scopeOf(scope)));
+  handle('junk:clean', (_e, v, scope) => cleanCategories(ids(v), emit, scopeOf(scope)));
+
+  handle('projects:scan', async (_e, v) => {
+    projectScan?.abort();
+    projectScan = new AbortController();
+    const items = await findProjectJunk(absPaths(v), { signal: projectScan.signal, emit });
+    projectPaths.clear();
+    for (const it of items) projectPaths.set(it.id, it.paths);
+    return items;
+  });
+  handle('projects:clean', (_e, v) => deletePaths(projectPaths, ids(v), 'clean'));
+  handle('projects:cancel', () => projectScan?.abort());
+
+  handle('large:scan', async (_e, roots, min) => {
+    const minBytes = typeof min === 'number' && min >= 10 * 1024 * 1024 ? min : 500 * 1024 * 1024;
+    largeScan?.abort();
+    largeScan = new AbortController();
+    const items = await findLargeFiles(absPaths(roots), minBytes, { signal: largeScan.signal, emit });
+    largePaths.clear();
+    for (const it of items) largePaths.set(it.id, it.path);
+    return items;
+  });
+  handle('large:remove', (_e, v) => deletePaths(new Map([...largePaths].map(([k, p]) => [k, [p]])), ids(v), 'clean').then((s) => {
+    for (const id of Object.keys(s.perItem)) largePaths.delete(id);
+    return s;
+  }));
+  handle('large:cancel', () => largeScan?.abort());
+
+  handle('startup:list', () => listStartup(fileIcon));
+  handle('startup:set', (_e, id, enabled) => setStartupEnabled(str(id, 64), enabled === true));
+
+  let lastStatus: Awaited<ReturnType<typeof net.networkStatus>> | null = null;
+  const status = async () => (lastStatus = await net.networkStatus());
+  handle('net:status', () => status());
+  handle('net:ping', async () => net.pingTests((lastStatus ?? (await status())).gateway));
+  handle('net:dns', async () => net.dnsBenchmark((lastStatus ?? (await status())).dnsServers));
+  handle('net:setDns', async (_e, preset) => {
+    const p = str(preset, 20) as DnsPresetId | 'auto';
+    if (p !== 'auto' && !(p in net.DNS_PRESETS)) throw new Error('Unknown DNS provider');
+    const s = await status();
+    return net.setDns(s.interfaceIndex, p);
+  });
+  handle('net:flushDns', () => net.flushDns());
+  handle('net:repair', () => net.repairConnection());
+  handle('net:resetStack', () => net.resetNetworkStack());
+  handle('net:fixAutoTuning', () => net.fixAutoTuning());
+  handle('net:safety', () => safetyCheck());
+  handle('net:wifiPower', async () => net.stopWifiPowerSaving((lastStatus ?? (await status())).interfaceAlias));
+  handle('net:proxyOff', () => turnOffProxy());
+  handle('net:speed', () => net.speedTest());
+
+  handle('gpu:snapshot', () => gpuSnapshot(fileIcon));
+  handle('gpu:pref', (_e, p, pref) => {
+    const v = str(pref, 10);
+    if (!['auto', 'saving', 'high'].includes(v)) throw new Error('Invalid preference');
+    return setGpuPreference(str(p, 1024), v as 'auto' | 'saving' | 'high');
+  });
+  handle('gpu:pickApp', async () => {
+    const r = await dialog.showOpenDialog(win!, { title: 'Choose a program', properties: ['openFile'], filters: [{ name: 'Programs', extensions: ['exe'] }] });
+    return r.canceled ? null : (r.filePaths[0] ?? null);
+  });
+  handle('gpu:hags', (_e, on) => setHardwareScheduling(on === true));
+  handle('gpu:driverPage', (_e, vendor) => {
+    // Only the three official driver pages can be opened.
+    const url = DRIVER_PAGES[str(vendor, 10) as keyof typeof DRIVER_PAGES];
+    if (url) void shell.openExternal(url);
+  });
+
+  handle('apps:list', () => listApps(fileIcon));
+  handle('apps:uninstall', (_e, id) => uninstallApp(str(id, 64)));
+  handle('apps:updates', () => listUpdates());
+  handle('apps:update', (_e, id) => updateApp(str(id, 128)));
+
+  const tidyCtx = () => {
+    tidyScan?.abort();
+    tidyScan = new AbortController();
+    return { signal: tidyScan.signal, emit };
+  };
+  handle('tidy:duplicates', async (_e, roots, min) => {
+    const minBytes = typeof min === 'number' && min >= 1024 ? min : 1024 * 1024;
+    const groups = await findDuplicates(absPaths(roots), minBytes, tidyCtx());
+    tidyPaths.clear();
+    for (const g of groups) for (const f of g.files) tidyPaths.set(f.id, f.path);
+    return groups;
+  });
+  handle('tidy:empty', async (_e, roots) => {
+    const list = await findEmptyFolders(absPaths(roots), tidyCtx());
+    emptyPaths.clear();
+    for (const f of list) emptyPaths.set(f.id, f.path);
+    return list;
+  });
+  handle('tidy:shortcuts', async () => {
+    const list = await findBrokenShortcuts((p) => {
+      try {
+        return shell.readShortcutLink(p).target || null;
+      } catch {
+        return null;
+      }
+    });
+    tidyPaths.clear();
+    for (const s of list) tidyPaths.set(s.id, s.path);
+    return list;
+  });
+  handle('tidy:recycle', async (_e, v) => {
+    const summary: CleanSummary = { freedBytes: 0, deletedFiles: 0, skippedFiles: 0, adminDeclined: false, perItem: {} };
+    for (const id of ids(v)) {
+      const p = tidyPaths.get(id);
+      if (!p) continue;
+      try {
+        assertDeletable(p);
+        const size = (await fs.stat(p)).size;
+        await shell.trashItem(p);
+        summary.freedBytes += size;
+        summary.deletedFiles++;
+        summary.perItem[id] = { freedBytes: size, skippedFiles: 0 };
+        tidyPaths.delete(id);
+      } catch {
+        summary.skippedFiles++;
+        summary.perItem[id] = { freedBytes: 0, skippedFiles: 1 };
+      }
+    }
+    return summary;
+  });
+  handle('tidy:removeEmpty', async (_e, v) => {
+    let removed = 0;
+    let failed = 0;
+    for (const id of ids(v)) {
+      const p = emptyPaths.get(id);
+      if (!p) continue;
+      try {
+        if (await removeEmptyTree(p)) {
+          removed++;
+          emptyPaths.delete(id);
+        } else failed++;
+      } catch {
+        failed++;
+      }
+    }
+    return { ok: removed > 0 || failed === 0, message: failed ? `Removed ${removed}. ${failed} were no longer empty or are protected.` : `Removed ${removed} empty folder${removed === 1 ? '' : 's'}` };
+  });
+  handle('tidy:cancel', () => tidyScan?.abort());
+
+  handle('privacy:list', () => listPrivacy());
+  handle('privacy:set', (_e, id, on) => setPrivacy(str(id, 40), on === true));
+  handle('privacy:traces', (_e, k) => {
+    const kind = str(k, 20);
+    if (!['recent', 'run', 'clipboard'].includes(kind)) throw new Error('Unknown item');
+    return clearTraces(kind as 'recent' | 'run' | 'clipboard');
+  });
+  handle('sys:health', (_e, elevated) => health(elevated === true));
+  handle('sys:gentleScans', () => gentleScans());
+
+  let storageScan: AbortController | null = null;
+  let oneDriveKnown: string[] = [];
+  handle('storage:overview', async () => {
+    const o = await storageOverview(emit);
+    oneDriveKnown = o.oneDrive.map((d) => d.folder);
+    return o;
+  });
+  handle('storage:system', () => systemStorage());
+  handle('storage:appData', () => appDataSize());
+  handle('storage:limitRestore', (_e, pct) => limitRestorePoints(Number(pct)));
+  handle('storage:pagefile', () => automaticPagefile());
+  handle('storage:onedrive', async (_e, folder) => {
+    if (!oneDriveKnown.length) oneDriveKnown = (await oneDriveFolders()).map((d) => d.folder);
+    return freeUpOneDrive(str(folder, 1024), oneDriveKnown);
+  });
+  handle('storage:folder', async (_e, p) => {
+    const dir = absPaths([p])[0];
+    storageScan?.abort();
+    storageScan = new AbortController();
+    return folderSizes(dir, storageScan.signal, emit);
+  });
+  handle('storage:cancel', () => storageScan?.abort());
+
+  // Processes found holding a file; only these can be ended from the lock finder.
+  const lockPids = new Set<number>();
+  handle('locks:pick', async (_e, folder) => {
+    const r = await dialog.showOpenDialog(win!, { title: folder ? 'Choose the folder that won’t delete' : 'Choose the file that won’t delete', properties: [folder ? 'openDirectory' : 'openFile'] });
+    return r.canceled ? null : (r.filePaths[0] ?? null);
+  });
+  handle('locks:find', async (_e, p) => {
+    const list = await whoIsLocking(absPaths([p])[0]);
+    lockPids.clear();
+    for (const l of list) lockPids.add(l.pid);
+    return list;
+  });
+  handle('locks:end', async (_e, v) => {
+    if (!Array.isArray(v) || !v.every((x) => Number.isInteger(x) && lockPids.has(x))) throw new Error('Unknown process');
+    // Refresh the activity snapshot so critical processes stay protected.
+    await activitySnapshot(fileIcon, selfPids());
+    return endProcesses(v as number[], selfPids());
+  });
+
+  handle('browsers:report', () => browserReport());
+  handle('browsers:open', (_e, id, page) => openBrowserPage(str(id, 20), page === 'notifications' ? 'notifications' : 'extensions'));
+
+  handle('sys:stats', () => sys.systemStats());
+  handle('sys:processes', () => sys.topProcesses());
+  const selfPids = () => new Set(app.getAppMetrics().map((m) => m.pid));
+  handle('sys:activity', () => activitySnapshot(fileIcon, selfPids()));
+  handle('sys:endProcesses', (_e, v) => {
+    if (!Array.isArray(v) || v.length > 500 || !v.every((x) => Number.isInteger(x) && x > 0)) throw new Error('Invalid process list');
+    return endProcesses(v as number[], selfPids());
+  });
+  handle('sys:powerPlans', () => sys.powerPlans());
+  handle('sys:setPowerPlan', (_e, g) => sys.setPowerPlan(str(g, 40)));
+  handle('sys:addUltimate', () => sys.addUltimatePlan());
+  handle('sys:recycleSize', async () => (await recycleBinBytes()).bytes);
+  handle('sys:emptyRecycle', async () => {
+    const freed = await emptyRecycleBin();
+    return { ok: true, message: freed > 0 ? `Recycle Bin emptied` : 'Recycle Bin was already empty' };
+  });
+  handle('sys:hibernation', () => sys.hibernation());
+  handle('sys:visual', () => visualEffectsReduced());
+  handle('sys:setVisual', (_e, v) => setVisualEffectsReduced(v === true));
+  handle('sys:autoClean', () => autoCleanEnabled());
+  handle('sys:setAutoClean', (_e, v) => setAutoClean(v === true));
+  const TASKS: MaintenanceTask[] = ['disk-cleanup', 'windows-update-reset', 'store-reset', 'print-queue', 'check-disk', 'search-rebuild', 'trim', 'component-cleanup', 'repair-system', 'restore-point', 'hibernate-off', 'hibernate-on'];
+  handle('sys:maintenance', (_e, t) => {
+    const task = str(t, 40) as MaintenanceTask;
+    if (!TASKS.includes(task)) throw new Error('Unknown task');
+    return sys.runMaintenance(task);
+  });
+}
+
+/**
+ * Headless weekly run started by Task Scheduler (`--auto-clean`): cleans only
+ * the safe, non-admin categories selected by default, warns when the system
+ * drive is nearly full, then exits. No window is shown.
+ */
+async function autoCleanRun() {
+  const ids = CATALOG.filter((c) => c.defaultSelected && c.risk === 'safe' && !c.requiresAdmin).map((c) => c.id);
+  const s = await cleanCategories(ids, () => undefined).catch(() => null);
+  const stats = await sys.systemStats().catch(() => null);
+  const low = stats && stats.diskFree / stats.diskTotal < 0.1;
+  const body = [
+    s && s.freedBytes > 0 ? `Freed ${(s.freedBytes / 1024 ** 3).toFixed(1)} GB of junk files.` : 'Nothing needed cleaning.',
+    low ? `Drive ${stats!.systemDrive} is almost full: open Clearwise to find big files.` : '',
+  ].join(' ').trim();
+  if (Notification.isSupported()) new Notification({ title: low ? 'Your drive is almost full' : 'Weekly clean done', body }).show();
+  setTimeout(() => app.quit(), 6000);
+}
+
+app.whenReady().then(() => {
+  app.setAppUserModelId('com.clearwise.app');
+  if (process.argv.includes('--auto-clean')) {
+    void autoCleanRun();
+    return;
+  }
+  registerIpc();
+  createWindow();
+});
+app.on('window-all-closed', () => {
+  if (process.argv.includes('--auto-clean')) return;
+  projectScan?.abort();
+  largeScan?.abort();
+  tidyScan?.abort();
+  app.quit();
+});

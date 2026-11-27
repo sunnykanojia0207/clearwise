@@ -1,0 +1,129 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { promises as fs } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { iconPath, parseInstallDate, parseWingetTable, prettyStoreName } from '../electron/features/apps';
+import { findDuplicates, findEmptyFolders, removeEmptyTree } from '../electron/features/tidy';
+import { toHealth } from '../electron/features/health';
+import { DEFS } from '../electron/features/privacy';
+
+describe('apps helpers', () => {
+  it('parses winget upgrade tables by column position', () => {
+    const out = `   - \\ |
+Name                         Id                        Version      Available    Source
+------------------------------------------------------------------------------------------
+Google Chrome                Google.Chrome             130.0.1      131.0.2      winget
+Microsoft Visual Studio Code Microsoft.VisualStudioCode 1.94.0      1.95.3       winget
+2 upgrades available.`;
+    expect(parseWingetTable(out)).toEqual([
+      { name: 'Google Chrome', id: 'Google.Chrome', current: '130.0.1', available: '131.0.2', source: 'winget' },
+      { name: 'Microsoft Visual Studio Code', id: 'Microsoft.VisualStudioCode', current: '1.94.0', available: '1.95.3', source: 'winget' },
+    ]);
+  });
+  it('returns nothing when winget prints no table', () => {
+    expect(parseWingetTable('No installed package found matching input criteria.')).toEqual([]);
+  });
+  it('makes Store package names readable', () => {
+    expect(prettyStoreName('Microsoft.WindowsCalculator')).toBe('Windows Calculator');
+    expect(prettyStoreName('5319275A.WhatsAppDesktop')).toBe('Whats App Desktop');
+  });
+  it('parses install dates and icon paths', () => {
+    expect(parseInstallDate('20240115')).toBe(Date.UTC(2024, 0, 15));
+    expect(parseInstallDate('')).toBeNull();
+    expect(iconPath('"C:\\Program Files\\App\\app.exe",0')).toBe('C:\\Program Files\\App\\app.exe');
+    expect(iconPath('C:\\x\\icon.ico')).toBe('C:\\x\\icon.ico');
+    expect(iconPath('C:\\x\\readme.txt')).toBeNull();
+  });
+});
+
+describe('tidy finders', () => {
+  let root: string;
+  const ctx = () => ({ signal: new AbortController().signal, emit: () => undefined });
+  beforeEach(async () => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), 'clearwise-tidy-'));
+  });
+  afterEach(async () => {
+    await fs.rm(root, { recursive: true, force: true });
+  });
+  const write = async (rel: string, content: Buffer) => {
+    const p = path.join(root, rel);
+    await fs.mkdir(path.dirname(p), { recursive: true });
+    await fs.writeFile(p, content);
+    return p;
+  };
+
+  it('groups identical files by content, not name, and skips hard links', async () => {
+    const a = Buffer.alloc(200_000, 7);
+    const b = Buffer.from(a);
+    b[150_000] = 8; // same size, same first 64 KB, different content
+    await write('one/photo.jpg', a);
+    await write('two/copy of photo.jpg', a);
+    await write('three/different.jpg', b);
+    const original = await write('four/original.bin', Buffer.alloc(150_000, 3));
+    await fs.link(original, path.join(root, 'four', 'hardlink.bin'));
+    const groups = await findDuplicates([root], 1024, ctx());
+    expect(groups).toHaveLength(1);
+    expect(groups[0].files.map((f) => path.basename(f.path)).sort()).toEqual(['copy of photo.jpg', 'photo.jpg']);
+    expect(groups[0].bytes).toBe(200_000);
+  });
+
+  it('finds folders that are empty or contain only empty folders', async () => {
+    await fs.mkdir(path.join(root, 'empty'), { recursive: true });
+    await fs.mkdir(path.join(root, 'nested', 'deeper', 'deepest'), { recursive: true });
+    await write('full/file.txt', Buffer.from('x'));
+    await fs.mkdir(path.join(root, 'full', 'inner-empty'));
+    const found = (await findEmptyFolders([root], ctx())).map((f) => path.relative(root, f.path)).sort();
+    expect(found).toEqual(['empty', path.join('full', 'inner-empty'), 'nested']);
+  });
+
+  it('refuses to remove a folder that is not empty', async () => {
+    await write('keep/doc.txt', Buffer.from('important'));
+    expect(await removeEmptyTree(path.join(root, 'keep'))).toBe(false);
+    await expect(fs.access(path.join(root, 'keep', 'doc.txt'))).resolves.toBeUndefined();
+    await fs.mkdir(path.join(root, 'gone', 'sub'), { recursive: true });
+    expect(await removeEmptyTree(path.join(root, 'gone'))).toBe(true);
+  });
+});
+
+describe('health and privacy', () => {
+  it('normalises PowerShell single-object JSON into arrays', () => {
+    const h = toHealth({
+      boots: { t: 1, ms: 21000 },
+      disks: { name: 'NVMe', media: 'SSD', bus: 'NVMe', health: 'Healthy', size: 512e9, wear: 3, temp: 41 },
+      battery: { design: 50000, full: 41000, cycles: 210 },
+      reboot: 'Windows Update',
+      stability: 7.2,
+      windowsOld: false,
+    });
+    expect(h.boots).toEqual([{ t: 1, ms: 21000 }]);
+    expect(h.disks).toHaveLength(1);
+    expect(h.pendingReboot).toEqual(['Windows Update']);
+    expect(toHealth({ boots: null, disks: null, battery: { design: 0, full: 0, cycles: 0 }, reboot: null, stability: null, windowsOld: false })).toMatchObject({ boots: null, disks: [], battery: null, pendingReboot: [] });
+  });
+
+  it('privacy settings are unique and machine-wide ones are marked admin', () => {
+    expect(new Set(DEFS.map((d) => d.id)).size).toBe(DEFS.length);
+    for (const d of DEFS) {
+      const hklm = d.values.some((v) => v.path.startsWith('HKLM:'));
+      expect(d.requiresAdmin, d.id).toBe(hklm);
+    }
+  });
+});
+
+describe('gpu helpers', async () => {
+  const { parseNvidiaSmi, parsePreference, vendorOf } = await import('../electron/features/gpu');
+  it('parses nvidia-smi csv, treating [N/A] as missing', () => {
+    expect(parseNvidiaSmi('NVIDIA GeForce GTX 1650, 62.80, 3, 467, 4096, 3.18, 300, [N/A], 621.40\r\n')).toEqual([
+      { name: 'NVIDIA GeForce GTX 1650', temp: 62.8, util: 3, memUsedMb: 467, memTotalMb: 4096, powerW: 3.18, clockMhz: 300, fanPct: null, driver: '621.40' },
+    ]);
+    expect(parseNvidiaSmi('')).toEqual([]);
+  });
+  it('reads Windows per-app GPU preferences and vendor ids', () => {
+    expect(parsePreference('GpuPreference=2;')).toBe('high');
+    expect(parsePreference('SwapEffectUpgradeEnable=1;GpuPreference=1;')).toBe('saving');
+    expect(parsePreference(undefined)).toBe('auto');
+    expect(vendorOf('10de')).toBe('nvidia');
+    expect(vendorOf('8086')).toBe('intel');
+    expect(vendorOf('1002')).toBe('amd');
+  });
+});

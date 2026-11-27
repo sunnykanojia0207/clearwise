@@ -1,0 +1,259 @@
+import { useState } from 'react';
+import { CheckCircle2, ChevronRight, Lightbulb, Cpu, HardDrive, Info, MemoryStick, ShieldCheck, Sparkles, Wifi } from '../components/icons';
+import { api } from '../lib/api';
+import { errorText, useAsync, useInterval } from '../lib/hooks';
+import { useStore } from '../lib/store';
+import { runCheckup, STEPS, type Finding } from '../lib/checkup';
+import { PageShell, type PageId } from '../components/Shell';
+import { Badge, Button, Group, Meter, Ring, Row, Skel, Sparkline, Spinner } from '../components/ui';
+import { formatBytes, plural, timeAgo } from '../../shared/format';
+import type { SystemStats } from '../../shared/types';
+
+interface CheckState {
+  findings: Finding[];
+  at: number;
+  fixed: string[];
+}
+
+export function Overview({ go }: { go: (p: PageId) => void }) {
+  const { scanJunk, cleanJunk, confirm, report, toast, memo, setMemo } = useStore();
+  const check = memo.checkup as CheckState | undefined;
+  const [running, setRunning] = useState(false);
+  const [stepId, setStepId] = useState<string | null>(null);
+  const [fixing, setFixing] = useState<string | null>(null);
+
+  const [stats, setStats] = useState<SystemStats | null>(null);
+  const [cpuHistory, setCpuHistory] = useState<number[]>([]);
+  useInterval(() => {
+    api.system.stats().then((s) => {
+      setStats(s);
+      setCpuHistory((h) => [...h.slice(-39), s.cpuPct]);
+    }, () => undefined);
+  }, 2000);
+  const [net] = useAsync(() => api.network.status(), []);
+
+  const start = async () => {
+    setRunning(true);
+    try {
+      const findings = await runCheckup(() => scanJunk('main'), (ids) => cleanJunk(ids, 'main'), setStepId);
+      setMemo('checkup', { findings, at: Date.now(), fixed: [] } satisfies CheckState);
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+    setStepId(null);
+    setRunning(false);
+  };
+
+  const markFixed = (id: string) => {
+    const cur = memo.checkup as CheckState;
+    setMemo('checkup', { ...cur, fixed: [...cur.fixed, id] });
+  };
+
+  const fixOne = async (f: Finding, ask = true) => {
+    if (!f.fix) return false;
+    if (ask && f.fix.confirm) {
+      const ok = await confirm({ title: `${f.fix.label}?`, message: f.fix.confirm, confirmLabel: f.fix.label });
+      if (!ok) return false;
+    }
+    setFixing(f.id);
+    try {
+      const r = await f.fix.run();
+      report(r);
+      if (r.ok) markFixed(f.id);
+      return r.ok;
+    } catch (e) {
+      toast(errorText(e), 'error');
+      return false;
+    } finally {
+      setFixing(null);
+    }
+  };
+
+  const open = check ? check.findings.filter((f) => !check.fixed.includes(f.id)) : [];
+  const autoFixes = open.filter((f) => f.fix?.auto);
+  const problems = open.filter((f) => f.level === 'problem').length;
+
+  const fixRecommended = async () => {
+    const ok = await confirm({
+      title: `Fix ${plural(autoFixes.length, 'thing')}?`,
+      message: (
+        <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+          {autoFixes.map((f) => (
+            <li key={f.id}>{f.fix!.label}</li>
+          ))}
+        </ul>
+      ),
+      confirmLabel: 'Fix now',
+    });
+    if (!ok) return;
+    for (const f of autoFixes) await fixOne(f, false);
+  };
+
+  const diskUsed = stats ? 1 - stats.diskFree / stats.diskTotal : 0;
+  const memPct = stats ? stats.memUsed / stats.memTotal : 0;
+  const stepIndex = STEPS.findIndex((s) => s.id === stepId);
+  const delay = (i: number) => ({ '--i': i }) as React.CSSProperties;
+
+  return (
+    <PageShell title="Home">
+      <section className="card hero check-hero" aria-label="Check my PC">
+        {!running && !check && (
+          <>
+            <div className="hero-mark" aria-hidden>
+              <Sparkles size={34} weight="duotone" />
+            </div>
+            <div className="hero-body">
+              <h2 className="t-title1" style={{ margin: 0 }}>Is your PC running well?</h2>
+              <p>One check looks at storage, memory, startup, internet, battery, updates and privacy, then explains anything worth fixing in plain words. Nothing changes until you say so.</p>
+              <div className="hero-actions">
+                <Button variant="primary" size="lg" onClick={start}>
+                  Check my PC
+                </Button>
+              </div>
+            </div>
+          </>
+        )}
+
+        {running && (
+          <>
+            <Ring value={(stepIndex + 0.5) / STEPS.length} size={120} stroke={8} label="Check progress">
+              <span className="t-title3 num">{Math.max(1, stepIndex + 1)}/{STEPS.length}</span>
+            </Ring>
+            <div className="hero-body">
+              <h2 className="t-title2" style={{ margin: 0 }}>Checking your PC</h2>
+              <ol className="steps">
+                {STEPS.map((s, i) => (
+                  <li key={s.id} data-state={i < stepIndex ? 'done' : i === stepIndex ? 'active' : 'todo'}>
+                    {i < stepIndex ? <CheckCircle2 size={16} weight="fill" /> : i === stepIndex ? <Spinner label={s.label} /> : <span className="step-dot" />}
+                    {s.label}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </>
+        )}
+
+        {!running && check && (
+          <>
+            <div className={`hero-mark ${problems ? 'warn' : open.length ? '' : 'good'}`} aria-hidden>
+              {problems ? <Info size={34} weight="duotone" /> : <ShieldCheck size={34} weight="duotone" />}
+            </div>
+            <div className="hero-body">
+              <h2 className="t-title1" style={{ margin: 0 }}>
+                {problems ? `${plural(problems, 'thing')} slowing your PC down` : open.length ? 'Your PC is in good shape' : 'All done. Your PC is in good shape'}
+              </h2>
+              <p>
+                {open.length
+                  ? `${problems ? 'Fix the problems first. ' : ''}${open.length - problems > 0 ? `${plural(open.length - problems, 'suggestion')} below can help too.` : ''}`
+                  : 'Nothing needs your attention right now.'}{' '}
+                <span className="c-3">Checked {timeAgo(check.at) === 'today' ? 'just now' : timeAgo(check.at)}.</span>
+              </p>
+              <div className="hero-actions">
+                {autoFixes.length > 0 && (
+                  <Button variant="primary" size="lg" disabled={!!fixing} onClick={fixRecommended}>
+                    Fix recommended ({autoFixes.length})
+                  </Button>
+                )}
+                <Button size="md" variant={autoFixes.length ? 'secondary' : 'primary'} onClick={start} disabled={!!fixing}>
+                  Check again
+                </Button>
+              </div>
+            </div>
+          </>
+        )}
+      </section>
+
+      {!running && check && check.findings.length > 0 && (
+        <Group title="What we found" footer="“Fix recommended” only applies the safe fixes. Everything else waits for your choice.">
+          {check.findings.map((f) => {
+            const done = check.fixed.includes(f.id);
+            return (
+              <div key={f.id} className="row-block finding">
+                <Row
+                  inset={62}
+                  leading={
+                    <span className={`tile ${done ? 'green' : f.level === 'problem' ? 'orange' : ''}`} aria-hidden>
+                      {done ? <CheckCircle2 size={17} weight="fill" /> : f.level === 'problem' ? <Info size={17} weight="bold" /> : <Lightbulb size={17} />}
+                    </span>
+                  }
+                  title={
+                    <>
+                      <span className={done ? 'c-2' : ''}>{f.title}</span>
+                      {done ? <Badge tone="green">Fixed</Badge> : f.level === 'problem' ? <Badge tone="orange">Fix this</Badge> : <Badge>Suggestion</Badge>}
+                    </>
+                  }
+                  sub={done ? undefined : f.explain}
+                  aside={
+                    done ? undefined : (
+                      <>
+                        {f.go && (
+                          <Button variant="plain" onClick={() => go(f.go!.page)}>
+                            {f.go.label} <ChevronRight size={13} />
+                          </Button>
+                        )}
+                        {f.fix && (
+                          <Button variant={f.level === 'problem' ? 'primary' : 'secondary'} loading={fixing === f.id} disabled={!!fixing && fixing !== f.id} onClick={() => void fixOne(f)}>
+                            {f.fix.label}
+                          </Button>
+                        )}
+                      </>
+                    )
+                  }
+                />
+              </div>
+            );
+          })}
+        </Group>
+      )}
+
+      <section aria-label="Right now">
+        <h2 className="group-title" style={{ margin: '0 2px 10px' }}>Right now</h2>
+        <div className="bento bento-live">
+          <button className="stat" style={delay(0)} onClick={() => go('activity')}>
+            <div className="stat-head">
+              <Cpu size={15} aria-hidden /> <span className="grow">Processor</span>
+              <span className="num" style={{ color: 'var(--text)', fontWeight: 600 }}>{stats ? `${stats.cpuPct}%` : ''}</span>
+            </div>
+            <div className="spacer" />
+            <Sparkline values={cpuHistory} label={`Processor use over the last ${cpuHistory.length * 2} seconds`} />
+            <div className="t-callout c-3">{stats ? (stats.cpuPct > 80 ? 'Working very hard' : stats.cpuPct > 40 ? 'Busy' : 'Mostly idle') : ' '}</div>
+          </button>
+          <button className="stat" style={delay(1)} onClick={() => go('activity')}>
+            <div className="stat-head">
+              <MemoryStick size={15} aria-hidden /> Memory
+            </div>
+            <div className="stat-value">
+              {stats ? `${Math.round(memPct * 100)}%` : <Skel w={50} h={22} />}
+              {stats && <small>in use</small>}
+            </div>
+            <Meter value={memPct} label="Memory in use" />
+            <div className="t-callout c-3">{stats ? (memPct > 0.85 ? 'Almost full: close programs you aren’t using' : memPct > 0.65 ? 'Getting busy' : 'Plenty left') : ' '}</div>
+          </button>
+          <button className="stat" style={delay(2)} onClick={() => go('large')}>
+            <div className="stat-head">
+              <HardDrive size={15} aria-hidden /> Free space on {stats?.systemDrive ?? 'C:'}
+            </div>
+            <div className="stat-value">
+              {stats ? formatBytes(stats.diskFree, 0).split(' ')[0] : <Skel w={50} h={22} />}
+              {stats && <small>{formatBytes(stats.diskFree, 0).split(' ')[1]} free</small>}
+            </div>
+            <Meter value={diskUsed} label="Drive used" />
+            <div className="t-callout c-3">{stats ? (diskUsed > 0.9 ? 'Almost full' : diskUsed > 0.75 ? 'Getting full' : 'Enough room') : ' '}</div>
+          </button>
+          <button className="stat" style={delay(3)} onClick={() => go('network')}>
+            <div className="stat-head">
+              <Wifi size={15} aria-hidden /> Internet
+            </div>
+            <div className="stat-value" style={{ fontSize: 19 }}>
+              {net.data ? <span className="truncate" style={{ display: 'block' }}>{net.data.connected ? net.data.wifi?.ssid || 'Connected by cable' : 'Not connected'}</span> : <Skel w={120} h={20} />}
+            </div>
+            <div className="spacer" />
+            <div className="t-callout c-3 truncate">
+              {net.data?.wifi ? (net.data.wifi.signal >= 70 ? 'Strong Wi-Fi signal' : net.data.wifi.signal >= 45 ? 'OK Wi-Fi signal' : 'Weak Wi-Fi signal') : net.data?.connected ? `Speed ${net.data.linkSpeed}` : ' '}
+            </div>
+          </button>
+        </div>
+      </section>
+    </PageShell>
+  );
+}

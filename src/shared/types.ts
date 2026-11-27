@@ -1,0 +1,530 @@
+// Contract between the renderer (UI) and the main process (system access).
+// The renderer never sends file paths to delete: it sends IDs of items the
+// main process itself found during a scan.
+
+export type CategoryGroup = 'system' | 'browsers' | 'apps' | 'developer';
+export type Risk = 'safe' | 'review';
+
+export interface CategoryInfo {
+  id: string;
+  group: CategoryGroup;
+  label: string;
+  description: string;
+  risk: Risk;
+  defaultSelected: boolean;
+  requiresAdmin: boolean;
+  /** Which program writes these files. */
+  usedBy: string;
+  /** What happens after cleaning: will it be needed or recreated? */
+  afterClean: string;
+}
+
+export interface LocationDetail {
+  path: string;
+  bytes: number;
+  files: number;
+  /** Epoch ms of the newest / oldest file, null when unknown. */
+  newest: number | null;
+  oldest: number | null;
+}
+
+export interface CategoryScan extends CategoryInfo {
+  /** Bytes found. null when the location could not be read without admin rights. */
+  bytes: number | null;
+  files: number;
+  /** False when nothing exists at any of the category's locations. */
+  present: boolean;
+  locations: LocationDetail[];
+  newest: number | null;
+  oldest: number | null;
+}
+
+export interface CleanSummary {
+  freedBytes: number;
+  deletedFiles: number;
+  skippedFiles: number;
+  /** True when an administrator step was needed and the user declined the prompt. */
+  adminDeclined: boolean;
+  perItem: Record<string, { freedBytes: number; skippedFiles: number }>;
+}
+
+export interface ProgressEvent {
+  task: 'junk' | 'projects' | 'large' | 'clean' | 'tidy';
+  scope?: 'main' | 'dev';
+  message: string;
+  /** 0..1 when known. */
+  fraction?: number;
+}
+
+export interface ProjectItem {
+  id: string;
+  /** Folder that owns the junk (e.g. the project root containing package.json). */
+  project: string;
+  kind: string;
+  risk: Risk;
+  paths: string[];
+  bytes: number;
+  files: number;
+  /** Epoch ms of the newest matched folder's modification time. */
+  modified: number;
+}
+
+export interface LargeFileItem {
+  id: string;
+  path: string;
+  name: string;
+  bytes: number;
+  modified: number;
+  kind: 'video' | 'disk-image' | 'archive' | 'installer' | 'audio' | 'image' | 'document' | 'other';
+}
+
+export interface StartupItem {
+  id: string;
+  name: string;
+  command: string;
+  publisher: string;
+  description: string;
+  location: string;
+  scope: 'user' | 'machine';
+  enabled: boolean;
+  requiresAdmin: boolean;
+  /** data: URL of the program's icon, when Windows could provide one. */
+  icon: string | null;
+}
+
+export interface NetworkStatus {
+  connected: boolean;
+  interfaceAlias: string;
+  interfaceIndex: number;
+  description: string;
+  type: 'wifi' | 'ethernet' | 'other';
+  linkSpeed: string;
+  ipv4: string;
+  gateway: string;
+  dnsServers: string[];
+  wifi: null | {
+    ssid: string;
+    signal: number;
+    band: string;
+    channel: string;
+    radio: string;
+    rxMbps: number | null;
+    txMbps: number | null;
+  };
+  tcpAutoTuning: string | null;
+  /** Windows may switch the Wi-Fi adapter off to save power (a common cause of drops). */
+  wifiPowerSaving: boolean | null;
+}
+
+export interface PingResult {
+  target: string;
+  label: string;
+  avgMs: number | null;
+  jitterMs: number | null;
+  lossPct: number;
+}
+
+export interface DnsBenchmarkRow {
+  id: string;
+  label: string;
+  servers: string[];
+  medianMs: number | null;
+  failures: number;
+  isCurrent: boolean;
+}
+
+export interface SpeedResult {
+  downloadMbps: number | null;
+  uploadMbps: number | null;
+  error?: string;
+}
+
+export interface SystemStats {
+  cpuPct: number;
+  memUsed: number;
+  memTotal: number;
+  diskFree: number;
+  diskTotal: number;
+  systemDrive: string;
+  uptimeSec: number;
+  cpuModel: string;
+}
+
+export interface ProcessRow {
+  name: string;
+  count: number;
+  memBytes: number;
+}
+
+export interface ProcessInfo {
+  pid: number;
+  ppid: number;
+  name: string;
+  description: string;
+  company: string;
+  path: string;
+  /** Share of total CPU (all cores) over the last second, 0-100. */
+  cpuPct: number;
+  /** Private memory (what Task Manager shows as Memory). */
+  memBytes: number;
+  threads: number;
+  started: number | null;
+  /** Windows cannot run without it; ending is blocked. */
+  critical: boolean;
+  /** Part of Clearwise itself. */
+  self: boolean;
+  /** Plain explanation of what the process does, for well-known ones. */
+  note: string | null;
+  /** Disk read + write, bytes per second. */
+  diskBps: number;
+  icon: string | null;
+}
+
+export interface MemoryInfo {
+  total: number;
+  available: number;
+  committed: number;
+  commitLimit: number;
+  cached: number;
+  compressed: number;
+}
+
+export interface ActivitySnapshot {
+  processes: ProcessInfo[];
+  memory: MemoryInfo;
+  cpuPct: number;
+  cores: number;
+  /** How busy the disks are, 0-100. */
+  diskBusyPct: number;
+}
+
+export interface PowerPlan {
+  guid: string;
+  name: string;
+  active: boolean;
+}
+
+export interface DriveInfo {
+  letter: string;
+  label: string;
+  size: number;
+  free: number;
+}
+
+export type MaintenanceTask =
+  | 'trim'
+  | 'component-cleanup'
+  | 'repair-system'
+  | 'restore-point'
+  | 'disk-cleanup'
+  | 'windows-update-reset'
+  | 'store-reset'
+  | 'print-queue'
+  | 'check-disk'
+  | 'search-rebuild'
+  | 'hibernate-off'
+  | 'hibernate-on';
+
+export interface InstalledApp {
+  id: string;
+  name: string;
+  publisher: string;
+  version: string;
+  sizeBytes: number | null;
+  installDate: number | null;
+  kind: 'desktop' | 'store';
+  icon: string | null;
+  location: string;
+  /** Installed for all users (uninstall needs admin). */
+  machineWide: boolean;
+  /** Why people usually remove it (trialware, promoted app), or null. */
+  unwanted: string | null;
+}
+
+export interface AppUpdate {
+  id: string;
+  name: string;
+  current: string;
+  available: string;
+  source: string;
+}
+
+export interface DuplicateGroup {
+  id: string;
+  /** Size of each copy. */
+  bytes: number;
+  /** Newest first. */
+  files: { id: string; path: string; modified: number }[];
+}
+
+export interface EmptyFolder {
+  id: string;
+  path: string;
+}
+
+export interface BrokenShortcut {
+  id: string;
+  path: string;
+  target: string;
+}
+
+export interface PrivacySetting {
+  id: string;
+  label: string;
+  description: string;
+  group: string;
+  requiresAdmin: boolean;
+  /** Protection is on (tracking / ads turned off). */
+  on: boolean;
+}
+
+export type TraceKind = 'recent' | 'run' | 'clipboard';
+
+export interface HealthInfo {
+  /** Recent boot durations, newest first; null when the log needs admin rights. */
+  boots: { t: number; ms: number }[] | null;
+  disks: { name: string; media: string; bus: string; health: string; size: number; wear: number | null; temp: number | null }[];
+  battery: { design: number; full: number; cycles: number } | null;
+  pendingReboot: string[];
+  /** Windows reliability index 1-10. */
+  stability: number | null;
+  windowsOld: boolean;
+  /** Antivirus products registered with Windows Security. */
+  antivirus: { name: string; active: boolean }[];
+  defenderCpuLimit: number | null;
+  ramBytes: number;
+  /** Media type of the drive Windows is installed on. */
+  systemDriveMedia: string | null;
+  problemDevices: { name: string; code: number }[];
+  recentUpdates: { id: string; installed: number | null }[];
+  failedUpdates: { title: string; code: string; at: number }[];
+  pagefileAutomatic: boolean;
+  pagefileBytes: number;
+}
+
+export interface SafetyCheck {
+  /** Non-comment lines in the hosts file (besides localhost). */
+  hostsEntries: string[];
+  proxyEnabled: boolean;
+  proxyServer: string | null;
+  autoConfigUrl: string | null;
+}
+
+export type GpuPreference = 'auto' | 'saving' | 'high';
+
+export interface GpuInfo {
+  luid: string;
+  name: string;
+  vendor: 'nvidia' | 'intel' | 'amd' | 'other';
+  integrated: boolean;
+  vramBytes: number;
+  sharedBytes: number;
+  /** Busiest engine, like Task Manager. 0-100. */
+  usagePct: number;
+  dedicatedUsed: number;
+  sharedUsed: number;
+  driverVersion: string;
+  driverDate: number | null;
+  refreshRate: number | null;
+  resolution: string | null;
+  /** NVIDIA only (from nvidia-smi). */
+  tempC: number | null;
+  powerW: number | null;
+  clockMhz: number | null;
+  fanPct: number | null;
+}
+
+export interface GpuApp {
+  path: string;
+  name: string;
+  usagePct: number;
+  /** LUIDs of the GPUs this app is using right now. */
+  gpus: string[];
+  preference: GpuPreference;
+  icon: string | null;
+}
+
+export interface GpuSnapshot {
+  gpus: GpuInfo[];
+  apps: GpuApp[];
+  hardwareScheduling: 'on' | 'off' | 'unsupported';
+}
+
+export interface StorageOverview {
+  drive: string;
+  total: number;
+  free: number;
+  used: number;
+  folders: { id: string; label: string; path: string; bytes: number }[];
+  appsBytes: number;
+  pagefileBytes: number;
+  pagefileAutomatic: boolean;
+  hibernationBytes: number;
+  /** Used space not explained by the parts above (Windows, app data, other folders). */
+  otherBytes: number;
+  oneDrive: OneDriveInfo[];
+}
+
+export interface OneDriveInfo {
+  folder: string;
+  account: string;
+  /** Bytes actually stored on this PC. */
+  localBytes: number;
+  totalBytes: number;
+  files: number;
+}
+
+export interface SystemStorage {
+  restoreUsed: number | null;
+  restoreMax: number | null;
+  reservedStorage: string | null;
+  searchIndexBytes: number | null;
+}
+
+export interface FolderSize {
+  id: string;
+  name: string;
+  path: string;
+  bytes: number;
+  files: number;
+  isDir: boolean;
+  denied: boolean;
+}
+
+export interface LockingProcess {
+  pid: number;
+  name: string;
+  exe: string;
+  path: string;
+  service: string | null;
+}
+
+export interface BrowserReport {
+  id: string;
+  name: string;
+  extensions: string[];
+  notificationSites: string[];
+  /** Extensions force-installed by policy. */
+  forcedExtensions: number;
+  /** Search engine locked by policy. */
+  searchLocked: boolean;
+  canOpen: boolean;
+}
+
+export interface ActionResult {
+  ok: boolean;
+  cancelled?: boolean;
+  message: string;
+}
+
+export type DnsPresetId = 'cloudflare' | 'google' | 'quad9' | 'opendns' | 'adguard';
+
+export interface ClearwiseApi {
+  platform: string;
+  onProgress(cb: (e: ProgressEvent) => void): () => void;
+  app: {
+    isAdmin(): Promise<boolean>;
+    drives(): Promise<DriveInfo[]>;
+    pickFolder(): Promise<string | null>;
+    reveal(path: string): Promise<void>;
+    defaultRoots(): Promise<string[]>;
+  };
+  junk: {
+    list(): Promise<CategoryInfo[]>;
+    scan(ids: string[], scope?: 'main' | 'dev'): Promise<CategoryScan[]>;
+    clean(ids: string[], scope?: 'main' | 'dev'): Promise<CleanSummary>;
+  };
+  projects: {
+    scan(roots: string[]): Promise<ProjectItem[]>;
+    clean(ids: string[]): Promise<CleanSummary>;
+    cancel(): Promise<void>;
+  };
+  large: {
+    scan(roots: string[], minBytes: number): Promise<LargeFileItem[]>;
+    remove(ids: string[]): Promise<CleanSummary>;
+    cancel(): Promise<void>;
+  };
+  startup: {
+    list(): Promise<StartupItem[]>;
+    setEnabled(id: string, enabled: boolean): Promise<ActionResult>;
+  };
+  network: {
+    status(): Promise<NetworkStatus>;
+    ping(): Promise<PingResult[]>;
+    dnsBenchmark(): Promise<DnsBenchmarkRow[]>;
+    setDns(preset: DnsPresetId | 'auto'): Promise<ActionResult>;
+    flushDns(): Promise<ActionResult>;
+    repair(): Promise<ActionResult>;
+    resetStack(): Promise<ActionResult>;
+    fixAutoTuning(): Promise<ActionResult>;
+    safetyCheck(): Promise<SafetyCheck>;
+    stopWifiPowerSaving(): Promise<ActionResult>;
+    turnOffProxy(): Promise<ActionResult>;
+    speedTest(): Promise<SpeedResult>;
+  };
+  gpu: {
+    snapshot(): Promise<GpuSnapshot>;
+    setPreference(exePath: string, pref: GpuPreference): Promise<ActionResult>;
+    pickApp(): Promise<string | null>;
+    setHardwareScheduling(on: boolean): Promise<ActionResult>;
+    openDriverPage(vendor: GpuInfo['vendor']): Promise<void>;
+  };
+  storage: {
+    overview(): Promise<StorageOverview>;
+    system(): Promise<SystemStorage & { cancelled?: boolean }>;
+    appData(): Promise<number>;
+    limitRestorePoints(percent: number): Promise<ActionResult>;
+    automaticPagefile(): Promise<ActionResult>;
+    freeUpOneDrive(folder: string): Promise<ActionResult>;
+    folder(path: string): Promise<FolderSize[]>;
+    cancel(): Promise<void>;
+  };
+  locks: {
+    pick(folder: boolean): Promise<string | null>;
+    find(path: string): Promise<LockingProcess[]>;
+    end(pids: number[]): Promise<ActionResult>;
+  };
+  browsers: {
+    report(): Promise<BrowserReport[]>;
+    open(id: string, page: 'extensions' | 'notifications'): Promise<boolean>;
+  };
+  apps: {
+    list(): Promise<InstalledApp[]>;
+    uninstall(id: string): Promise<ActionResult>;
+    updates(): Promise<{ available: boolean; updates: AppUpdate[] }>;
+    update(id: string): Promise<ActionResult>;
+  };
+  tidy: {
+    duplicates(roots: string[], minBytes: number): Promise<DuplicateGroup[]>;
+    emptyFolders(roots: string[]): Promise<EmptyFolder[]>;
+    brokenShortcuts(): Promise<BrokenShortcut[]>;
+    /** Sends files or shortcuts found by the last scan to the Recycle Bin. */
+    recycle(ids: string[]): Promise<CleanSummary>;
+    removeEmpty(ids: string[]): Promise<ActionResult>;
+    cancel(): Promise<void>;
+  };
+  privacy: {
+    list(): Promise<PrivacySetting[]>;
+    set(id: string, on: boolean): Promise<ActionResult>;
+    clearTraces(kind: TraceKind): Promise<ActionResult>;
+  };
+  system: {
+    stats(): Promise<SystemStats>;
+    health(elevated?: boolean): Promise<HealthInfo & { cancelled?: boolean }>;
+    gentleScans(): Promise<ActionResult>;
+    processes(): Promise<ProcessRow[]>;
+    activity(): Promise<ActivitySnapshot>;
+    endProcesses(pids: number[]): Promise<ActionResult>;
+    powerPlans(): Promise<PowerPlan[]>;
+    setPowerPlan(guid: string): Promise<ActionResult>;
+    addUltimatePlan(): Promise<ActionResult>;
+    recycleBinSize(): Promise<number>;
+    emptyRecycleBin(): Promise<ActionResult>;
+    hibernation(): Promise<{ enabled: boolean; bytes: number }>;
+    runMaintenance(task: MaintenanceTask): Promise<ActionResult>;
+    visualEffects(): Promise<boolean>;
+    setVisualEffects(reduced: boolean): Promise<ActionResult>;
+    autoClean(): Promise<boolean>;
+    setAutoClean(on: boolean): Promise<ActionResult>;
+  };
+}
