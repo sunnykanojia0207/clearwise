@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.3.1] - 2026-11-30
 
 ### Changed
 - **New logo**: a processor chip (your PC) with a health pulse (monitoring and tune-up) and a small sparkle (cleaning) cut out of it, on a deep blue tile. Original artwork, used for the app icon, installer, taskbar, tray and sidebar. A simplified version is drawn for 16-24 px so the tray and small taskbar icons stay legible. Icons are generated from `build/logo.svg` and `build/logo-small.svg` by `scripts/make-icons.cjs` and `scripts/make-ico.py`.
