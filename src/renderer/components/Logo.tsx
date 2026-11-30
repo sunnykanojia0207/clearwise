@@ -1,20 +1,36 @@
-/** The Clearwise mark (same artwork as build/logo.svg), for use inside the app. */
+import { useId } from 'react';
+
+/**
+ * The Clearwise mark inside the app: a processor chip (your PC) with a health
+ * pulse cut out of it. Same artwork as build/logo-small.svg, the version
+ * drawn for small sizes.
+ */
 export function Logo({ size = 24 }: { size?: number }) {
+  const id = useId().replace(/:/g, '');
   return (
     <svg width={size} height={size} viewBox="0 0 1024 1024" aria-hidden focusable="false">
       <defs>
-        <linearGradient id="cw-logo-bg" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#4c9bff" />
-          <stop offset="0.55" stopColor="#1f6fe8" />
-          <stop offset="1" stopColor="#1546b8" />
+        <linearGradient id={`${id}bg`} x1="0.1" y1="0" x2="0.9" y2="1">
+          <stop offset="0" stopColor="#3d8bff" />
+          <stop offset="0.5" stopColor="#1d5fe0" />
+          <stop offset="1" stopColor="#1a3fa8" />
         </linearGradient>
+        <mask id={`${id}cut`}>
+          <rect width="1024" height="1024" fill="#fff" />
+          <path d="M300 540 H410 L462 400 L556 668 L610 520 H724" fill="none" stroke="#000" strokeWidth="84" strokeLinecap="round" strokeLinejoin="round" />
+        </mask>
       </defs>
-      <rect x="32" y="32" width="960" height="960" rx="224" fill="url(#cw-logo-bg)" />
-      <g fill="#ffffff" stroke="#ffffff" strokeLinecap="round">
-        <circle cx="420" cy="590" r="236" fillOpacity="0.14" strokeWidth="56" />
-        <path d="M276 548 A150 150 0 0 1 380 446" fill="none" strokeWidth="44" />
-        <circle cx="728" cy="330" r="112" fillOpacity="0.14" strokeWidth="44" />
-        <circle cx="770" cy="640" r="58" fillOpacity="0.14" strokeWidth="32" />
+      <rect width="1024" height="1024" rx="230" fill={`url(#${id}bg)`} />
+      <g fill="#ffffff">
+        <rect x="388" y="118" width="84" height="120" rx="42" />
+        <rect x="552" y="118" width="84" height="120" rx="42" />
+        <rect x="388" y="786" width="84" height="120" rx="42" />
+        <rect x="552" y="786" width="84" height="120" rx="42" />
+        <rect x="118" y="388" width="120" height="84" rx="42" />
+        <rect x="118" y="552" width="120" height="84" rx="42" />
+        <rect x="786" y="388" width="120" height="84" rx="42" />
+        <rect x="786" y="552" width="120" height="84" rx="42" />
+        <rect x="212" y="212" width="600" height="600" rx="130" mask={`url(#${id}cut)`} />
       </g>
     </svg>
   );

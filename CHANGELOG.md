@@ -5,7 +5,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Changed
-- **New logo**: original artwork of three soap bubbles on a blue tile, used for the app icon, installer, taskbar, tray and the sidebar. Icons are generated from one source (`build/logo.svg`) by `scripts/make-icons.cjs` and `scripts/make-ico.py`, with a multi-size `.ico` so the taskbar and tray stay crisp.
+- **New logo**: a processor chip (your PC) with a health pulse (monitoring and tune-up) and a small sparkle (cleaning) cut out of it, on a deep blue tile. Original artwork, used for the app icon, installer, taskbar, tray and sidebar. A simplified version is drawn for 16-24 px so the tray and small taskbar icons stay legible. Icons are generated from `build/logo.svg` and `build/logo-small.svg` by `scripts/make-icons.cjs` and `scripts/make-ico.py`.
 - **README** rewritten: shorter, no screenshots, with a download section.
 
 ## [1.3.0] - 2026-11-30
