@@ -7,9 +7,8 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Changed
 - **Redesigned interface**: Apple-style large page titles that shrink into a frosted top bar as you scroll, neutral greys with a single blue accent, softer cards that lift under the pointer, and a greeting on Home.
 - **Smooth motion throughout**: the sidebar highlight glides between pages, page sections cascade in, dialogs and search spring open and closed, the theme switch slides, and live numbers on Home roll as they change. All of it turns off when Windows' "Animation effects" setting is off.
-- **Notifications** now use Sonner (frosted, stacked, bottom-right).
+- **Notifications** now use Sonner (frosted, stacked, top-right under the title bar).
 - **Search (Ctrl+K)** rebuilt on cmdk: fuzzy matching and results grouped by page.
-
 - **Big files and Duplicate files are much faster**: sizes come straight from Windows directory listings, every chosen location is searched at the same time, and developer dependency folders (node_modules, Python virtual environments and similar) are skipped. A timer shows how long a search has been running.
 - **Apps**: the update list shows the first 6 with “Show all”, so the uninstall list is no longer a long scroll away.
 - **Fan speeds on ASUS laptops**: Hardware shows each fan's live RPM (processor, graphics, and the middle fan where present) with a spinning icon that follows the real speed, read from the same ASUS firmware values Armoury Crate uses. Read-only; no administrator rights needed.
