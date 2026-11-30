@@ -19,7 +19,7 @@ let memStreak = 0;
 type Hooks = { show: (page?: NavPage, action?: string) => void; quickClean: () => Promise<string>; quit: () => void; getWindow: () => BrowserWindow | null };
 
 function iconImage() {
-  const img = nativeImage.createFromPath(path.join(__dirname, '..', 'build', 'icon.png'));
+  const img = nativeImage.createFromPath(path.join(__dirname, '..', 'build', 'icon.ico'));
   return img.isEmpty() ? img : img.resize({ width: 16, height: 16 });
 }
 

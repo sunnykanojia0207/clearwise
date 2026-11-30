@@ -75,6 +75,7 @@
       "dist/**",
       "dist-electron/**",
       "build/icon.png",
+      "build/icon.ico",
       "package.json"
     ],
     "win": {
@@ -82,7 +83,7 @@
         "nsis",
         "portable"
       ],
-      "icon": "build/icon.png"
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": false,

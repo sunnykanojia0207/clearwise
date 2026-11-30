@@ -91,7 +91,7 @@ function createWindow() {
     titleBarOverlay: overlay(),
     backgroundMaterial: 'mica',
     backgroundColor: '#00000000',
-    icon: path.join(__dirname, '..', 'build', 'icon.png'),
+    icon: path.join(__dirname, '..', 'build', 'icon.ico'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,

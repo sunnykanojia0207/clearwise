@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- **New logo**: original artwork of three soap bubbles on a blue tile, used for the app icon, installer, taskbar, tray and the sidebar. Icons are generated from one source (`build/logo.svg`) by `scripts/make-icons.cjs` and `scripts/make-ico.py`, with a multi-size `.ico` so the taskbar and tray stay crisp.
+- **README** rewritten: shorter, no screenshots, with a download section.
+
 ## [1.3.0] - 2026-11-30
 
 ### Changed

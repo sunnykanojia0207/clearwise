@@ -3,6 +3,7 @@ import { Circuitry, Activity, AppWindow, RefreshCw, SlidersHorizontal, Search, C
 import { formatBytes } from '../../shared/format';
 import { useStore } from '../lib/store';
 import { Switch } from './ui';
+import { Logo } from './Logo';
 
 export type PageId = 'updates' | 'settings' | 'hardware' | 'storage' | 'gpu' | 'overview' | 'junk' | 'developer' | 'large' | 'tidy' | 'apps' | 'activity' | 'startup' | 'network' | 'performance' | 'privacy';
 
@@ -67,8 +68,8 @@ export function Sidebar({ page, go, onSearch }: { page: PageId; go: (p: PageId) 
   return (
     <aside className="sidebar">
       <div className="sidebar-head">
-        <span className="brand-mark" aria-hidden>
-          <Sparkles size={14} weight="bold" />
+        <span className="brand-logo" aria-hidden>
+          <Logo size={26} />
         </span>
         <span className="brand-name">Clearwise</span>
       </div>

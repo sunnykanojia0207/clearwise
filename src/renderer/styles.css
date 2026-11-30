@@ -2159,3 +2159,13 @@ button.stat:active {
 .power-total > .t-callout { min-width: 0; }
 .power-row > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .power-row { grid-template-columns: minmax(0, 1.3fr) minmax(24px, 0.7fr) auto; }
+
+/* Sidebar logo */
+.brand-logo {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  filter: drop-shadow(0 2px 6px var(--accent-glow));
+}
+.brand-logo svg { display: block; }
