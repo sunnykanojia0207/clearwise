@@ -468,6 +468,14 @@ export interface HardwareSensors {
   }[];
   /** Fan speeds from the PC maker's firmware (ASUS laptops), empty when not available. */
   fans: { name: string; rpm: number }[];
+  /** Current clock of each processor thread, MHz. */
+  coreMhz: number[];
+  /** Whether the processor is held back (by heat or power limits). */
+  throttle: { limitPct: number | null; passivePct: number | null; byHeat: boolean; limited: boolean };
+  /** Processor power from its built-in meters (RAPL), watts; null where not exposed. */
+  power: { cpuW: number; coresW: number | null; igpuW: number | null; ramW: number | null } | null;
+  /** Built-in screen brightness, %. */
+  brightness: number | null;
 }
 
 export interface DiskSensor {

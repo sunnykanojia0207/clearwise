@@ -204,3 +204,18 @@ describe('fast file listing', async () => {
     expect(parseFoundFiles('garbage line\n')).toEqual([]);
   });
 });
+
+describe('processor power and throttling', async () => {
+  const { parseThrottle, parseRapl } = await import('../electron/features/hardware');
+  it('reads RAPL power meters (watts)', () => {
+    expect(parseRapl({ rapl_package0_pkg: 28.19, rapl_package0_pp0: 23.67, rapl_package0_pp1: 0.67, rapl_package0_dram: 2.26 })).toEqual({ cpuW: 28.19, coresW: 23.67, igpuW: 0.67, ramW: 2.26 });
+    expect(parseRapl(null)).toBeNull();
+    expect(parseRapl({ something: 1 })).toBeNull();
+  });
+  it('tells heat slowdown from power limits', () => {
+    expect(parseThrottle(100, 100, 0)).toEqual({ limitPct: 100, passivePct: 100, byHeat: false, limited: false });
+    expect(parseThrottle(100, 60, 1)).toMatchObject({ byHeat: true, limited: true, passivePct: 60 });
+    expect(parseThrottle(70, 100, 0)).toMatchObject({ byHeat: false, limited: true, limitPct: 70 });
+    expect(parseThrottle(null, null, 0)).toMatchObject({ limited: false });
+  });
+});

@@ -97,7 +97,7 @@ export async function runTour(win: BrowserWindow, dir: string) {
       }
       if (page === 'Sensors') {
         // Calls the live-sensor API directly and logs the result or the error.
-        const r = await js(`window.clearwise.hardware.sensors().then((r) => 'OK ' + JSON.stringify(r).slice(0, 600), (e) => 'ERR ' + String(e && e.message || e))`);
+        const r = await js(`window.clearwise.hardware.sensors().then((r) => 'OK ' + JSON.stringify(r).slice(-500), (e) => 'ERR ' + String(e && e.message || e))`);
         problems.push(`[sensors] ${r}`);
         continue;
       }

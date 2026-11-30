@@ -69,14 +69,27 @@ if (-not $bstat -and (Get-CimInstance Win32_Battery -ErrorAction SilentlyContinu
 `;
 
 const SENSORS = ASUS_FANS_PS + String.raw`
-$s = (Get-Counter -Counter '\Processor Information(_Total)\% Processor Performance','\Processor Information(_Total)\% Processor Utility','\Thermal Zone Information(*)\High Precision Temperature' -ErrorAction SilentlyContinue).CounterSamples
-$perf = ($s | Where-Object { $_.Path -like '*% processor performance' } | Select-Object -First 1).CookedValue
+# One counter read: clocks per thread, load, heat, throttling and Intel/AMD power meters (RAPL). No admin needed.
+$s = (Get-Counter -Counter '\Processor Information(*)\% Processor Performance','\Processor Information(_Total)\% Processor Utility','\Processor Information(_Total)\% Performance Limit','\Thermal Zone Information(*)\High Precision Temperature','\Thermal Zone Information(*)\% Passive Limit','\Thermal Zone Information(*)\Throttle Reasons','\Energy Meter(*)\Power' -ErrorAction SilentlyContinue).CounterSamples
+$perfAll = @($s | Where-Object { $_.Path -like '*% processor performance' })
+$perf = ($perfAll | Where-Object { $_.InstanceName -eq '_total' } | Select-Object -First 1).CookedValue
+$cores = @($perfAll | Where-Object { $_.InstanceName -match '^\d+,\d+$' } | Sort-Object { [int]($_.InstanceName -split ',')[1] } | ForEach-Object { [math]::Round($_.CookedValue, 1) })
 $util = ($s | Where-Object { $_.Path -like '*% processor utility' } | Select-Object -First 1).CookedValue
-$zones = @($s | Where-Object { $_.Path -like '*thermal zone*' } | ForEach-Object { [pscustomobject]@{ name = $_.InstanceName; c = [math]::Round($_.CookedValue / 10 - 273.15, 1) } })
+$limit = ($s | Where-Object { $_.Path -like '*% performance limit' } | Select-Object -First 1).CookedValue
+$zones = @($s | Where-Object { $_.Path -like '*high precision temperature' } | ForEach-Object { [pscustomobject]@{ name = $_.InstanceName; c = [math]::Round($_.CookedValue / 10 - 273.15, 1) } })
+$passive = @($s | Where-Object { $_.Path -like '*% passive limit' } | ForEach-Object { $_.CookedValue })
+$reasons = @($s | Where-Object { $_.Path -like '*throttle reasons' } | ForEach-Object { [int]$_.CookedValue })
+$rapl = @{}; $s | Where-Object { $_.Path -like '*energy meter*' -and $_.InstanceName -like 'rapl_*' } | ForEach-Object { $rapl[$_.InstanceName] = [math]::Round($_.CookedValue / 1000, 2) }
 $b = Get-CimInstance -Namespace root\wmi BatteryStatus -ErrorAction SilentlyContinue | Select-Object -First 1
+$br = Get-CimInstance -Namespace root\wmi WmiMonitorBrightness -ErrorAction SilentlyContinue | Select-Object -First 1
 $os = Get-CimInstance Win32_OperatingSystem
 [pscustomobject]@{
-  perf = [double]$perf; util = [double]$util; zones = $zones
+  perf = [double]$perf; util = [double]$util; zones = $zones; cores = $cores
+  perfLimit = $(if ($limit -ne $null) { [double]$limit } else { $null })
+  passive = $(if ($passive.Count) { [double]($passive | Measure-Object -Minimum).Minimum } else { $null })
+  reasons = $(if ($reasons.Count) { [int]($reasons | Measure-Object -Maximum).Maximum } else { 0 })
+  rapl = $(if ($rapl.Count) { [pscustomobject]$rapl } else { $null })
+  brightness = $(if ($br) { [int]$br.CurrentBrightness } else { $null })
   battery = $(if ($b) { [pscustomobject]@{ mv = [int]$b.Voltage; charge = [int]$b.ChargeRate; discharge = [int]$b.DischargeRate; remaining = [int64]$b.RemainingCapacity; online = [bool]$b.PowerOnline; charging = [bool]$b.Charging; discharging = [bool]$b.Discharging } } else { $null })
   memTotalKb = [int64]$os.TotalVisibleMemorySize; memFreeKb = [int64]$os.FreePhysicalMemory
   asusFans = $asusFans
@@ -192,7 +205,41 @@ export async function hardwareSensors(baseMhz: number): Promise<HardwareSensors>
     memTotalBytes: Number(r.memTotalKb) * 1024,
     gpus: smi.map((g) => ({ name: g.name, tempC: g.temp, usage: g.util, watts: g.powerW, clockMhz: g.clockMhz, fanPct: g.fanPct, memUsedMb: g.memUsedMb, memTotalMb: g.memTotalMb, memClockMhz: g.memClockMhz, maxClockMhz: g.maxClockMhz, pstate: g.pstate })),
     fans: parseAsusFans(r.asusFans),
+    coreMhz: baseMhz ? arr(r.cores as number[]).map((p) => Math.round((baseMhz * Number(p)) / 100)) : [],
+    throttle: parseThrottle(r.perfLimit, r.passive, r.reasons),
+    power: parseRapl(r.rapl),
+    brightness: r.brightness == null ? null : Number(r.brightness),
   };
+}
+
+/**
+ * Is the processor being held back? "% Performance Limit" below 100 means
+ * power or firmware limits; the thermal zone's "% Passive Limit" below 100
+ * means it is slowed down to cool off.
+ */
+export function parseThrottle(perfLimit: unknown, passive: unknown, reasons: unknown): HardwareSensors['throttle'] {
+  const lim = perfLimit == null ? null : Number(perfLimit);
+  const pas = passive == null ? null : Number(passive);
+  const heat = (pas != null && pas < 100) || (Number(reasons) & 1) === 1;
+  return {
+    limitPct: lim != null && Number.isFinite(lim) ? Math.round(lim) : null,
+    passivePct: pas != null && Number.isFinite(pas) ? Math.round(pas) : null,
+    byHeat: heat,
+    limited: heat || (lim != null && lim < 95),
+  };
+}
+
+/** Intel/AMD RAPL power meters (watts): whole processor, cores, built-in graphics, memory. */
+export function parseRapl(r: unknown): HardwareSensors['power'] {
+  if (!r || typeof r !== 'object') return null;
+  const v = r as Record<string, number>;
+  const get = (k: string) => {
+    const hit = Object.entries(v).find(([name]) => name.toLowerCase() === k);
+    return hit && Number.isFinite(Number(hit[1])) ? Number(hit[1]) : null;
+  };
+  const cpu = get('rapl_package0_pkg');
+  if (cpu == null) return null;
+  return { cpuW: cpu, coresW: get('rapl_package0_pp0'), igpuW: get('rapl_package0_pp1'), ramW: get('rapl_package0_dram') };
 }
 
 /** Drive temperature, wear and lifetime counters: Windows only allows reading these as administrator. */

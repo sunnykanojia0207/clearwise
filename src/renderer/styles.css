@@ -2113,3 +2113,49 @@ button.stat:active {
 /* Kept-alive pages: the visible one joins the app grid as if unwrapped. */
 .page-slot { display: contents; }
 .page-slot[hidden] { display: none; }
+
+/* Hardware: throttling, per-thread clocks, power */
+.throttle-line {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--green);
+  text-align: center;
+}
+.throttle-line.warn { color: var(--orange); }
+.core-bars {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+  height: 34px;
+  align-items: end;
+}
+.core-bars > span {
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  background: var(--track);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.core-bars > span > span {
+  width: 100%;
+  background: var(--accent);
+  border-radius: 4px;
+  transition: height 700ms var(--ease);
+}
+.power-total { display: flex; align-items: baseline; gap: 10px; }
+.power-list { display: flex; flex-direction: column; gap: 9px; }
+.power-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  font-size: 12.5px;
+}
+.power-bar { height: 5px; border-radius: 999px; background: var(--track); overflow: hidden; }
+.power-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--orange-fill); transition: width 700ms var(--ease); }
+.power-total .stat-value { white-space: nowrap; flex: none; }
+.power-total > .t-callout { min-width: 0; }
+.power-row > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.power-row { grid-template-columns: minmax(0, 1.3fr) minmax(24px, 0.7fr) auto; }

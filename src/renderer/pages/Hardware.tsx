@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   BatteryCharging,
+  Bolt,
   Bluetooth,
   Camera,
   Chip,
@@ -103,6 +104,31 @@ const ghz = (mhz: number | null) => (mhz ? `${(mhz / 1000).toFixed(2)} GHz` : '-
 const tempTone = (c: number) => (c >= 90 ? 'Very hot' : c >= 80 ? 'Hot' : c >= 65 ? 'Warm' : 'Cool');
 
 /* ------------------------------------------------------------ page */
+
+/** Plain words for whether the processor is running at full speed. */
+function throttleText(t: HardwareSensors['throttle']): string {
+  if (t.byHeat) return `Slowed down to cool off${t.passivePct != null && t.passivePct < 100 ? ` (running at ${t.passivePct}%)` : ''}. Clean the vents or use a cooling pad.`;
+  if (t.limited) return `Held back by power limits (${t.limitPct}% of full speed).`;
+  return 'Running at full speed: no heat or power slowdown.';
+}
+
+/** Measured watts: processor package plus graphics card. */
+function totalWatts(s: HardwareSensors): number {
+  return (s.power?.cpuW ?? 0) + (s.gpus[0]?.watts ?? 0);
+}
+
+/** One small bar per processor thread, showing its current clock. */
+function CoreBars({ mhz, max }: { mhz: number[]; max: number }) {
+  return (
+    <div className="core-bars" role="img" aria-label={`Thread speeds: ${mhz.map((m) => (m / 1000).toFixed(1)).join(', ')} GHz`}>
+      {mhz.map((m, i) => (
+        <span key={i} title={`Thread ${i + 1}: ${(m / 1000).toFixed(2)} GHz`}>
+          <span style={{ height: `${Math.max(6, Math.min(100, (m / max) * 100))}%` }} />
+        </span>
+      ))}
+    </div>
+  );
+}
 
 /** Plain words for how hard the fans are working. */
 function fanTone(fans: { rpm: number }[]): string {
@@ -253,8 +279,18 @@ export function HardwarePage() {
                 <div className="hw-sensor-foot">
                   <div><span className="t-caption c-3">Clock now</span><strong className="num">{ghz(s?.cpuMhz ?? null)}</strong></div>
                   <div><span className="t-caption c-3">Base</span><strong className="num">{ghz(inv.cpu.baseMhz)}</strong></div>
-                  {inv.cpu.voltage && <div><span className="t-caption c-3">Voltage</span><strong className="num">{inv.cpu.voltage.toFixed(2)} V</strong></div>}
+                  {s?.power ? (
+                    <div><span className="t-caption c-3">Power</span><strong className="num">{s.power.cpuW.toFixed(1)} W</strong></div>
+                  ) : inv.cpu.voltage ? (
+                    <div><span className="t-caption c-3">Voltage</span><strong className="num">{inv.cpu.voltage.toFixed(2)} V</strong></div>
+                  ) : null}
                 </div>
+                {s && (
+                  <div className={`throttle-line ${s.throttle.limited ? 'warn' : ''}`}>
+                    {throttleText(s.throttle)}
+                  </div>
+                )}
+                {s && s.coreMhz.length > 1 && <CoreBars mhz={s.coreMhz} max={(inv.cpu.baseMhz || 2500) * 1.8} />}
                 <Sparkline values={hist.clock} label="Processor clock over time" />
               </div>
 
@@ -295,6 +331,34 @@ export function HardwarePage() {
                     <div><span className="t-caption c-3">Current</span><strong className="num">{bat ? `${bat.amps.toFixed(2)} A` : '-'}</strong></div>
                     <div><span className="t-caption c-3">Power</span><strong className="num">{bat ? `${bat.watts.toFixed(1)} W` : '-'}</strong></div>
                   </div>
+                </div>
+              )}
+
+              {s?.power && (
+                <div className="stat hw-sensor">
+                  <div className="stat-head"><Bolt size={15} /> Power use</div>
+                  <div className="power-total">
+                    <span className="stat-value"><NumberFlow value={Math.round(totalWatts(s))} /><small>W</small></span>
+                    <span className="t-callout c-2">{s.battery?.discharging ? 'from the battery' : 'right now'}</span>
+                  </div>
+                  <div className="power-list">
+                    {[
+                      ['CPU cores', s.power.coresW],
+                      ['Built-in GPU', s.power.igpuW],
+                      ['RAM', s.power.ramW],
+                      ['Other CPU parts', s.power.coresW != null ? Math.max(0, s.power.cpuW - s.power.coresW - (s.power.igpuW ?? 0)) : null],
+                      [gpu ? gpu.name.replace(/NVIDIA GeForce |AMD Radeon /, '') : null, gpu?.watts ?? null],
+                    ]
+                      .filter((r): r is [string, number] => !!r[0] && r[1] != null)
+                      .map(([name, w]) => (
+                        <div key={name} className="power-row">
+                          <span className="c-2">{name}</span>
+                          <span className="power-bar" aria-hidden><span style={{ width: `${Math.min(100, (w / Math.max(1, totalWatts(s))) * 100)}%` }} /></span>
+                          <strong className="num">{w.toFixed(1)} W</strong>
+                        </div>
+                      ))}
+                  </div>
+                  {s.brightness != null && <div className="t-callout c-3">Screen brightness {s.brightness}%</div>}
                 </div>
               )}
 

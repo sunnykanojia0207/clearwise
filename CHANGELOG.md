@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.3.0] - 2026-11-30
 
 ### Changed
 - **Redesigned interface**: Apple-style large page titles that shrink into a frosted top bar as you scroll, neutral greys with a single blue accent, softer cards that lift under the pointer, and a greeting on Home.
@@ -16,6 +16,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - **A fuller Home dashboard**: quick actions (one-click safe Quick clean, internet speed, Windows updates, save a PC report); three more live tiles (temperature with fan speed, battery charge and health, graphics card); a Drives card with free space on every drive; the programs using the most memory right now; recent activity with time since the last restart (and a nudge after a week); and Quick controls for performance mode, charge limit and refresh rate.
 - **Laptop controls** (Hardware): performance mode (Silent, Balanced, Turbo: the firmware's own modes, same as Armoury Crate), battery charge limit (60%, 80%, 100%; set again each time Clearwise starts because many ASUS laptops forget it after a restart), keyboard light brightness, screen refresh rate, and an option to drop to the lowest refresh rate on battery and go back up when plugged in. Only the controls a laptop supports are shown; firmware writes are limited to a fixed allow-list of settings and values.
 - The battery-wear suggestion in Check my PC now points to the charge limit.
+- **Processor power, throttling and thread speeds** (no admin, no extra driver): live CPU power from the processor's own meters (whole CPU, cores, built-in graphics, RAM) in a new Power use card; a plain-words line saying whether the processor is running at full speed or is being slowed by heat or power limits; one bar per thread showing its current clock; and screen brightness.
 - **More graphics card readings**: memory clock and power state (idle, medium, full speed) alongside temperature, power and clock.
 - **The window remembers its size and position** (and whether it was maximised) between launches.
 
