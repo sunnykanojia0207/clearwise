@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 import { buildReport } from '../lib/report';
+import { DrivesCard, HardwareTiles, QuickActions, RecentCard, TopMemoryCard, useSensors } from '../components/HomeWidgets';
+import { LaptopControls } from '../components/LaptopControls';
+import NumberFlow from '@number-flow/react';
 import { CheckCircle2, ChevronRight, Lightbulb, Cpu, HardDrive, Info, MemoryStick, ShieldCheck, Sparkles, Wifi } from '../components/icons';
 import { api } from '../lib/api';
 import { errorText, useAsync, useInterval } from '../lib/hooks';
@@ -14,6 +17,17 @@ interface CheckState {
   findings: Finding[];
   at: number;
   fixed: string[];
+}
+
+/** Splits "12.3 GB" into a number NumberFlow can animate and its unit. */
+function bytesParts(bytes: number, digits: number): { value: number; unit: string } {
+  const [v = '0', unit = ''] = formatBytes(bytes, digits).split(/[\s ]+/);
+  return { value: Number(v.replace(/,/g, '')) || 0, unit };
+}
+
+function greeting(): string {
+  const h = new Date().getHours();
+  return h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 }
 
 export function Overview({ go }: { go: (p: PageId) => void }) {
@@ -34,6 +48,8 @@ export function Overview({ go }: { go: (p: PageId) => void }) {
   const [net] = useAsync(() => api.network.status(), []);
   const [history, reloadHistory] = useAsync(() => api.history.list(), []);
   const [saving, setSaving] = useState(false);
+  const [cleanedAt, setCleanedAt] = useState(0);
+  const sensors = useSensors();
   const freedTotal = (history.data ?? []).reduce((a, h) => a + h.freedBytes, 0);
 
   const saveReport = async () => {
@@ -122,7 +138,7 @@ export function Overview({ go }: { go: (p: PageId) => void }) {
   const delay = (i: number) => ({ '--i': i }) as React.CSSProperties;
 
   return (
-    <PageShell title="Home">
+    <PageShell title="Home" largeTitle={greeting()}>
       <section className="card hero check-hero" aria-label="Check my PC">
         {!running && !check && (
           <>
@@ -193,6 +209,16 @@ export function Overview({ go }: { go: (p: PageId) => void }) {
         )}
       </section>
 
+      <QuickActions
+        go={go}
+        saving={saving}
+        onSaveReport={() => void saveReport()}
+        onCleaned={() => {
+          void reloadHistory();
+          setCleanedAt(Date.now());
+        }}
+      />
+
       {!running && check && check.findings.length > 0 && (
         <Group title="What we found" footer="“Fix recommended” only applies the safe fixes. Everything else waits for your choice.">
           {check.findings.map((f) => {
@@ -242,7 +268,7 @@ export function Overview({ go }: { go: (p: PageId) => void }) {
           <button className="stat" style={delay(0)} onClick={() => go('activity')}>
             <div className="stat-head">
               <Cpu size={15} aria-hidden /> <span className="grow">Processor</span>
-              <span className="num" style={{ color: 'var(--text)', fontWeight: 600 }}>{stats ? `${stats.cpuPct}%` : ''}</span>
+              <span className="num" style={{ color: 'var(--text)', fontWeight: 600 }}>{stats ? <NumberFlow value={stats.cpuPct} suffix="%" /> : ''}</span>
             </div>
             <div className="spacer" />
             <Sparkline values={cpuHistory} label={`Processor use over the last ${cpuHistory.length * 2} seconds`} />
@@ -253,19 +279,19 @@ export function Overview({ go }: { go: (p: PageId) => void }) {
               <MemoryStick size={15} aria-hidden /> Memory
             </div>
             <div className="stat-value">
-              {stats ? `${Math.round(memPct * 100)}%` : <Skel w={50} h={22} />}
+              {stats ? <NumberFlow value={Math.round(memPct * 100)} suffix="%" /> : <Skel w={50} h={22} />}
               {stats && <small>in use</small>}
             </div>
             <Meter value={memPct} label="Memory in use" />
-            <div className="t-callout c-3">{stats ? (memPct > 0.85 ? 'Almost full: close programs you aren’t using' : memPct > 0.65 ? 'Getting busy' : 'Plenty left') : ' '}</div>
+            <div className="t-callout c-3">{stats ? (memPct > 0.85 ? 'Almost full' : memPct > 0.65 ? 'Getting busy' : 'Plenty left') : ' '}</div>
           </button>
           <button className="stat" style={delay(2)} onClick={() => go('large')}>
             <div className="stat-head">
               <HardDrive size={15} aria-hidden /> Free space on {stats?.systemDrive ?? 'C:'}
             </div>
             <div className="stat-value">
-              {stats ? formatBytes(stats.diskFree, 0).split(' ')[0] : <Skel w={50} h={22} />}
-              {stats && <small>{formatBytes(stats.diskFree, 0).split(' ')[1]} free</small>}
+              {stats ? <NumberFlow value={bytesParts(stats.diskFree, 0).value} /> : <Skel w={50} h={22} />}
+              {stats && <small>{bytesParts(stats.diskFree, 0).unit} free</small>}
             </div>
             <Meter value={diskUsed} label="Drive used" />
             <div className="t-callout c-3">{stats ? (diskUsed > 0.9 ? 'Almost full' : diskUsed > 0.75 ? 'Getting full' : 'Enough room') : ' '}</div>
@@ -275,8 +301,8 @@ export function Overview({ go }: { go: (p: PageId) => void }) {
               <Sparkles size={15} aria-hidden /> Freed so far
             </div>
             <div className="stat-value">
-              {history.data ? formatBytes(freedTotal, 1).split('\u00a0')[0] : <Skel w={50} h={22} />}
-              {history.data && <small>{formatBytes(freedTotal, 1).split('\u00a0')[1] ?? ''}</small>}
+              {history.data ? <NumberFlow value={bytesParts(freedTotal, 1).value} /> : <Skel w={50} h={22} />}
+              {history.data && <small>{bytesParts(freedTotal, 1).unit}</small>}
             </div>
             <div className="spacer" />
             <div className="t-callout c-3">{history.data?.length ? `${plural(history.data.length, 'cleanup')}, last ${timeAgo(history.data[0].at)}` : 'No cleanups yet'}</div>
@@ -293,7 +319,15 @@ export function Overview({ go }: { go: (p: PageId) => void }) {
               {net.data?.wifi ? (net.data.wifi.signal >= 70 ? 'Strong Wi-Fi signal' : net.data.wifi.signal >= 45 ? 'OK Wi-Fi signal' : 'Weak Wi-Fi signal') : net.data?.connected ? `Speed ${net.data.linkSpeed}` : ' '}
             </div>
           </button>
+          <HardwareTiles go={go} sensors={sensors} start={5} />
         </div>
+      </section>
+
+      <section aria-label="At a glance" className="home-grid">
+        <DrivesCard go={go} />
+        <TopMemoryCard go={go} />
+        <RecentCard go={go} uptimeSec={stats?.uptimeSec ?? null} refreshKey={cleanedAt} />
+        <LaptopControls compact />
       </section>
     </PageShell>
   );

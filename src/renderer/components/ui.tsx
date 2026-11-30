@@ -1,4 +1,6 @@
-import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode, type Ref } from 'react';
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type Ref } from 'react';
+
+import { motion } from 'motion/react';
 
 type BtnVariant = 'primary' | 'secondary' | 'plain' | 'destructive' | 'danger-text';
 
@@ -83,9 +85,13 @@ export function Progress({ value, label }: { value?: number; label: string }) {
   );
 }
 
-export function Meter({ value, label }: { value: number; label: string }) {
+/** `fuller="bad"` (default): disk, memory, heat. `fuller="good"`: battery charge. */
+export function Meter({ value, label, fuller = 'bad' }: { value: number; label: string; fuller?: 'bad' | 'good' }) {
   const pct = Math.max(0, Math.min(1, value));
-  const color = pct > 0.9 ? 'var(--red-fill)' : pct > 0.75 ? 'var(--orange-fill)' : 'var(--accent)';
+  const color =
+    fuller === 'good'
+      ? pct < 0.15 ? 'var(--red-fill)' : pct < 0.3 ? 'var(--orange-fill)' : 'var(--green-fill)'
+      : pct > 0.9 ? 'var(--red-fill)' : pct > 0.75 ? 'var(--orange-fill)' : 'var(--accent)';
   return (
     <div className="meter" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct * 100)}>
       <span style={{ width: `${pct * 100}%`, background: color }} />
@@ -94,11 +100,13 @@ export function Meter({ value, label }: { value: number; label: string }) {
 }
 
 export function Segmented<T extends string>({ options, value, onChange, label }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; label: string }) {
+  const id = useId();
   return (
     <div className="segmented" role="group" aria-label={label}>
       {options.map((o) => (
         <button key={o.value} type="button" aria-pressed={o.value === value} onClick={() => onChange(o.value)}>
-          {o.label}
+          {o.value === value && <motion.span layoutId={`seg-${id}`} className="segmented-thumb" transition={{ type: 'spring', stiffness: 560, damping: 42, mass: 0.7 }} />}
+          <span className="segmented-label">{o.label}</span>
         </button>
       ))}
     </div>
@@ -259,4 +267,16 @@ export function Note({ tone, icon, children }: { tone?: 'warn'; icon: ReactNode;
       <div>{children}</div>
     </div>
   );
+}
+
+/** "1:24 so far": ticks while a long search runs, so it never looks stuck. */
+export function Elapsed() {
+  const [start] = useState(() => Date.now());
+  const [now, setNow] = useState(start);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const s = Math.floor((now - start) / 1000);
+  return <span className="num c-3">{`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} so far`}</span>;
 }

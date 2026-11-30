@@ -22,11 +22,13 @@ import {
   type IconType,
 } from '../components/icons';
 import { api } from '../lib/api';
-import { errorText } from '../lib/hooks';
+import { errorText, usePageActive } from '../lib/hooks';
 import { useStore } from '../lib/store';
 import { PageShell } from '../components/Shell';
+import NumberFlow from '@number-flow/react';
 import { buildReport } from '../lib/report';
-import { Badge, Button, Note, Skel, Sparkline } from '../components/ui';
+import { LaptopControls } from '../components/LaptopControls';
+import { Badge, Button, Meter, Note, Skel, Sparkline } from '../components/ui';
 import { formatBytes, timeAgo } from '../../shared/format';
 import type { DiskSensor, HardwareInventory, HardwareSensors } from '../../shared/types';
 
@@ -102,6 +104,21 @@ const tempTone = (c: number) => (c >= 90 ? 'Very hot' : c >= 80 ? 'Hot' : c >= 6
 
 /* ------------------------------------------------------------ page */
 
+/** Plain words for how hard the fans are working. */
+function fanTone(fans: { rpm: number }[]): string {
+  const top = Math.max(...fans.map((f) => f.rpm));
+  if (top === 0) return 'Fans are off: the PC is cool enough without them.';
+  if (top < 2500) return 'Fans are running quietly.';
+  if (top < 4500) return 'Fans are working to keep the PC cool.';
+  return 'Fans are near full speed: the PC is under heavy load or running hot.';
+}
+
+/** NVIDIA power states: P0 is full speed, P8 is idle. */
+function pstateText(p: string): string {
+  const n = Number(p.slice(1));
+  return n <= 2 ? 'Full speed' : n <= 5 ? 'Medium' : 'Idle';
+}
+
 export function HardwarePage() {
   const { memo, setMemo, toast } = useStore();
   const inv = memo.hwInventory as HardwareInventory | undefined;
@@ -135,12 +152,13 @@ export function HardwarePage() {
     inFlight.current = false;
   }, [inv?.cpu.baseMhz]);
 
+  const active = usePageActive();
   useEffect(() => {
-    if (!inv) return;
+    if (!inv || !active) return;
     void poll();
     const id = setInterval(() => void poll(), 3000);
     return () => clearInterval(id);
-  }, [inv, poll]);
+  }, [inv, poll, active]);
 
   const readDisks = async () => {
     setDiskBusy(true);
@@ -183,7 +201,7 @@ export function HardwarePage() {
         )
       }
     >
-      <p className="page-intro">Everything inside your PC and how it is doing right now. Live readings refresh every 3 seconds. Some sensors, like fan speed, are only shown if your PC's manufacturer reports them to Windows.</p>
+      <p className="page-intro">Everything inside your PC and how it is doing right now. Live readings refresh every 3 seconds. Fan speeds come from your PC maker's firmware where it reports them (ASUS laptops do), the same readings their own app shows.</p>
 
       {error && (
         <Note tone="warn" icon={<Info size={16} />}>
@@ -223,6 +241,8 @@ export function HardwarePage() {
             </div>
           </section>
 
+          <LaptopControls />
+
           {/* ------------------------------------------------ live sensors */}
           <section aria-label="Live sensors">
             <h2 className="group-title" style={{ margin: '0 2px 10px' }}>Live sensors</h2>
@@ -255,7 +275,9 @@ export function HardwarePage() {
                     <div><span className="t-caption c-3">Power</span><strong className="num">{gpu.watts != null ? `${gpu.watts.toFixed(0)} W` : '-'}</strong></div>
                     <div><span className="t-caption c-3">Clock</span><strong className="num">{gpu.clockMhz ? `${gpu.clockMhz} MHz` : '-'}</strong></div>
                     <div><span className="t-caption c-3">Busy</span><strong className="num">{gpu.usage != null ? `${gpu.usage}%` : '-'}</strong></div>
-                    <div><span className="t-caption c-3">Fan</span><strong className="num">{gpu.fanPct != null ? `${gpu.fanPct}%` : 'Not reported'}</strong></div>
+                    <div><span className="t-caption c-3">Memory clock</span><strong className="num">{gpu.memClockMhz ? `${gpu.memClockMhz} MHz` : '-'}</strong></div>
+                    {gpu.fanPct != null && <div><span className="t-caption c-3">Fan</span><strong className="num">{gpu.fanPct}%</strong></div>}
+                    {gpu.pstate && <div><span className="t-caption c-3">Mode</span><strong>{pstateText(gpu.pstate)}</strong></div>}
                   </div>
                 </div>
               ) : null}
@@ -284,6 +306,34 @@ export function HardwarePage() {
                 </div>
               </div>
 
+              {s && s.fans.length > 0 ? (
+                <div className="stat hw-sensor">
+                  <div className="stat-head"><Fan size={15} /> Fans <span className="grow" /> <span className="t-caption c-3">from {inv.system.maker.split(' ')[0]} firmware</span></div>
+                  <div className="fan-list">
+                    {s.fans.map((f) => (
+                      <div key={f.name} className="fan-row">
+                        <Fan
+                          size={30}
+                          weight="duotone"
+                          className={`fan-icon ${f.rpm === 0 ? 'stopped' : ''}`}
+                          style={{ animationDuration: `${Math.max(0.25, 2.4 - (f.rpm / 6000) * 2)}s` }}
+                          aria-hidden
+                        />
+                        <div className="fan-main">
+                          <div className="fan-top">
+                            <span className="t-callout c-2">{f.name}</span>
+                            <strong className="num">
+                              {f.rpm === 0 ? 'Stopped' : <><NumberFlow value={f.rpm} /> <small className="c-3">RPM</small></>}
+                            </strong>
+                          </div>
+                          <Meter value={f.rpm / 6000} label={`${f.name} speed`} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="t-callout c-2">{fanTone(s.fans)}</div>
+                </div>
+              ) : (
               <div className="stat hw-sensor">
                 <div className="stat-head"><Fan size={15} /> Fans</div>
                 <div className="hw-fans">
@@ -297,6 +347,7 @@ export function HardwarePage() {
                     : 'Fan information isn’t reported by this PC.'}
                 </div>
               </div>
+              )}
             </div>
           </section>
 

@@ -1,6 +1,7 @@
 import { screen } from 'electron';
 import { runElevated, runPS } from '../lib/ps';
 import { nvidiaSmi } from './gpu';
+import { ASUS_FANS_PS, atkHelper, parseAsusFans } from './asus';
 import type { DiskSensor, HardwareInventory, HardwareSensors } from '../../src/shared/types';
 
 /**
@@ -67,7 +68,7 @@ if (-not $bstat -and (Get-CimInstance Win32_Battery -ErrorAction SilentlyContinu
 } | ConvertTo-Json -Depth 5 -Compress
 `;
 
-const SENSORS = String.raw`
+const SENSORS = ASUS_FANS_PS + String.raw`
 $s = (Get-Counter -Counter '\Processor Information(_Total)\% Processor Performance','\Processor Information(_Total)\% Processor Utility','\Thermal Zone Information(*)\High Precision Temperature' -ErrorAction SilentlyContinue).CounterSamples
 $perf = ($s | Where-Object { $_.Path -like '*% processor performance' } | Select-Object -First 1).CookedValue
 $util = ($s | Where-Object { $_.Path -like '*% processor utility' } | Select-Object -First 1).CookedValue
@@ -78,6 +79,7 @@ $os = Get-CimInstance Win32_OperatingSystem
   perf = [double]$perf; util = [double]$util; zones = $zones
   battery = $(if ($b) { [pscustomobject]@{ mv = [int]$b.Voltage; charge = [int]$b.ChargeRate; discharge = [int]$b.DischargeRate; remaining = [int64]$b.RemainingCapacity; online = [bool]$b.PowerOnline; charging = [bool]$b.Charging; discharging = [bool]$b.Discharging } } else { $null })
   memTotalKb = [int64]$os.TotalVisibleMemorySize; memFreeKb = [int64]$os.FreePhysicalMemory
+  asusFans = $asusFans
 } | ConvertTo-Json -Depth 4 -Compress
 `;
 
@@ -165,7 +167,8 @@ export async function hardwareInventory(): Promise<HardwareInventory> {
 }
 
 export async function hardwareSensors(baseMhz: number): Promise<HardwareSensors> {
-  const [raw, smi] = await Promise.all([runPS(SENSORS, undefined, 20_000), nvidiaSmi()]);
+  const atk = await atkHelper();
+  const [raw, smi] = await Promise.all([runPS(SENSORS, { atk }, 20_000), nvidiaSmi()]);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const r = JSON.parse(raw.trim()) as any;
   const b = r.battery as { mv: number; charge: number; discharge: number; remaining: number; online: boolean; charging: boolean; discharging: boolean } | null;
@@ -187,7 +190,8 @@ export async function hardwareSensors(baseMhz: number): Promise<HardwareSensors>
       : null,
     memUsedBytes: (Number(r.memTotalKb) - Number(r.memFreeKb)) * 1024,
     memTotalBytes: Number(r.memTotalKb) * 1024,
-    gpus: smi.map((g) => ({ name: g.name, tempC: g.temp, usage: g.util, watts: g.powerW, clockMhz: g.clockMhz, fanPct: g.fanPct, memUsedMb: g.memUsedMb, memTotalMb: g.memTotalMb })),
+    gpus: smi.map((g) => ({ name: g.name, tempC: g.temp, usage: g.util, watts: g.powerW, clockMhz: g.clockMhz, fanPct: g.fanPct, memUsedMb: g.memUsedMb, memTotalMb: g.memTotalMb, memClockMhz: g.memClockMhz, maxClockMhz: g.maxClockMhz, pstate: g.pstate })),
+    fans: parseAsusFans(r.asusFans),
   };
 }
 

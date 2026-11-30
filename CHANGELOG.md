@@ -2,6 +2,34 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- **Redesigned interface**: Apple-style large page titles that shrink into a frosted top bar as you scroll, neutral greys with a single blue accent, softer cards that lift under the pointer, and a greeting on Home.
+- **Smooth motion throughout**: the sidebar highlight glides between pages, page sections cascade in, dialogs and search spring open and closed, the theme switch slides, and live numbers on Home roll as they change. All of it turns off when Windows' "Animation effects" setting is off.
+- **Notifications** now use Sonner (frosted, stacked, bottom-right).
+- **Search (Ctrl+K)** rebuilt on cmdk: fuzzy matching and results grouped by page.
+
+- **Big files and Duplicate files are much faster**: sizes come straight from Windows directory listings, every chosen location is searched at the same time, and developer dependency folders (node_modules, Python virtual environments and similar) are skipped. A timer shows how long a search has been running.
+- **Apps**: the update list shows the first 6 with “Show all”, so the uninstall list is no longer a long scroll away.
+- **Fan speeds on ASUS laptops**: Hardware shows each fan's live RPM (processor, graphics, and the middle fan where present) with a spinning icon that follows the real speed, read from the same ASUS firmware values Armoury Crate uses. Read-only; no administrator rights needed.
+- **A fuller Home dashboard**: quick actions (one-click safe Quick clean, internet speed, Windows updates, save a PC report); three more live tiles (temperature with fan speed, battery charge and health, graphics card); a Drives card with free space on every drive; the programs using the most memory right now; recent activity with time since the last restart (and a nudge after a week); and Quick controls for performance mode, charge limit and refresh rate.
+- **Laptop controls** (Hardware): performance mode (Silent, Balanced, Turbo: the firmware's own modes, same as Armoury Crate), battery charge limit (60%, 80%, 100%; set again each time Clearwise starts because many ASUS laptops forget it after a restart), keyboard light brightness, screen refresh rate, and an option to drop to the lowest refresh rate on battery and go back up when plugged in. Only the controls a laptop supports are shown; firmware writes are limited to a fixed allow-list of settings and values.
+- The battery-wear suggestion in Check my PC now points to the charge limit.
+- **More graphics card readings**: memory clock and power state (idle, medium, full speed) alongside temperature, power and clock.
+- **The window remembers its size and position** (and whether it was maximised) between launches.
+
+### Fixed
+- Switching to another page while Check my PC, a scan or a search was running threw the work away, and it started from scratch when you came back. Pages now stay alive once opened (and keep their scroll position); live refreshes pause while a page is hidden so they cost nothing in the background.
+- Big files and Duplicate files could take more than 5 minutes on large drives, walking through every file in dependency folders. The fast listing now uses plain tab-separated output: Windows PowerShell 5.1 turned long JSON lists into a different shape, which made the duplicate search fall back to the slow walk.
+- Big files never lists Windows profile files (NTUSER.DAT, UsrClass.dat).
+- Duplicate files read cloud-only OneDrive files to compare them, which made Windows download them; cloud-only files are now skipped. Big files no longer lists them either (deleting one frees no space on this PC).
+- When Clearwise was not the active window, the dark sidebar washed out to light grey with faint labels.
+- Notifications appeared bottom-right, on top of the Clean and Install buttons; they now appear top-right.
+- The memory tile on Home wrapped onto three lines.
+- The intro line under each page title was cut in half at the top of the page.
+- Clearwise could start with no window when Windows never reported the window as ready; it now always appears within 4 seconds.
+
 ## [1.2.0] - 2026-11-27
 
 ### Added

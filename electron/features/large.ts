@@ -3,6 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { createLimiter } from '../lib/fsutil';
 import { SKIP_DIRS } from './projects';
+import { fastFindLarge } from '../lib/fastsize';
 import type { LargeFileItem, ProgressEvent } from '../../src/shared/types';
 
 const KINDS: [LargeFileItem['kind'], RegExp][] = [
@@ -18,7 +19,7 @@ const KINDS: [LargeFileItem['kind'], RegExp][] = [
 export const kindOf = (name: string): LargeFileItem['kind'] => KINDS.find(([, re]) => re.test(name))?.[0] ?? 'other';
 
 /** Files the system needs; never listed even if huge. */
-const SYSTEM_FILES = new Set(['pagefile.sys', 'hiberfil.sys', 'swapfile.sys', 'dumpstack.log.tmp']);
+const SYSTEM_FILES = new Set(['pagefile.sys', 'hiberfil.sys', 'swapfile.sys', 'dumpstack.log.tmp', 'ntuser.dat', 'usrclass.dat']);
 
 const limit = createLimiter(32);
 
@@ -50,7 +51,7 @@ export async function findLargeFiles(
         const full = path.join(dir, ent.name);
         const lower = ent.name.toLowerCase();
         if (ent.isDirectory()) {
-          if (SKIP_DIRS.has(lower) || lower === 'node_modules' || lower.startsWith('$')) return;
+          if (SKIP_DIRS.has(lower) || DEPENDENCY_DIRS.includes(lower) || lower.startsWith('$')) return;
           return walk(full, depth + 1);
         }
         if (!ent.isFile() || SYSTEM_FILES.has(lower)) return;
@@ -58,7 +59,7 @@ export async function findLargeFiles(
           const st = await limit(() => fs.lstat(full));
           if (st.size >= minBytes) {
             out.push({
-              id: crypto.createHash('sha1').update(full).digest('hex').slice(0, 16),
+              id: idOf(full),
               path: full,
               name: ent.name,
               bytes: st.size,
@@ -73,6 +74,30 @@ export async function findLargeFiles(
     );
   }
 
-  for (const r of roots) await walk(r, 0);
+  // Each location is searched at the same time (often separate drives).
+  ctx.emit({ task: 'large', message: `Looking in ${roots.join(' and ')}` });
+  await Promise.all(roots.map(async (r) => {
+    if (ctx.signal.aborted) return;
+    try {
+      // Fast path: sizes come from directory listings, about 10x quicker on big drives.
+      const found = await fastFindLarge(r, minBytes, [...SKIP_DIRS, ...DEPENDENCY_DIRS], 5000, ctx.signal);
+      for (const f of found) {
+        const name = path.basename(f.path);
+        if (SYSTEM_FILES.has(name.toLowerCase())) continue;
+        out.push({ id: idOf(f.path), path: f.path, name, bytes: f.bytes, modified: f.modified, kind: kindOf(name) });
+      }
+    } catch {
+      if (ctx.signal.aborted) return;
+      await walk(r, 0); // PowerShell unavailable: slower Node walk.
+    }
+  }));
   return out.sort((a, b) => b.bytes - a.bytes).slice(0, maxResults);
 }
+
+const idOf = (full: string) => crypto.createHash('sha1').update(full).digest('hex').slice(0, 16);
+
+/**
+ * Developer dependency folders: huge file counts, rarely files a person
+ * would delete by hand (Developer files handles them as a whole).
+ */
+export const DEPENDENCY_DIRS = ['node_modules', '.venv', 'venv', 'site-packages', '__pycache__', '.tox', '.next', '.nuxt', '.turbo', 'bower_components', '.yarn'];

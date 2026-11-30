@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { IconContext } from '@phosphor-icons/react';
+import { MotionConfig } from 'motion/react';
 import { api } from './lib/api';
+import { PageActiveContext } from './lib/hooks';
 import { StoreProvider, useStore } from './lib/store';
 import { Sidebar, type PageId } from './components/Shell';
 import { ConfirmSheet, Toasts } from './components/Overlays';
@@ -25,6 +27,9 @@ import { PerformancePage } from './pages/Performance';
 function Layout() {
   const [page, setPage] = useState<PageId>('overview');
   const [palette, setPalette] = useState(false);
+  // Pages opened once stay mounted (hidden when not shown) so work in progress survives switching.
+  const [visited, setVisited] = useState<PageId[]>(['overview']);
+  useEffect(() => setVisited((v) => (v.includes(page) ? v : [...v, page])), [page]);
   const { setIsAdmin, setMemo } = useStore();
 
   const go = (p: PageId, action?: string) => {
@@ -54,22 +59,13 @@ function Layout() {
   return (
     <div className="app">
       <Sidebar page={page} go={setPage} onSearch={() => setPalette(true)} />
-      {page === 'overview' && <Overview go={setPage} />}
-      {page === 'storage' && <StoragePage />}
-      {page === 'updates' && <UpdatesPage />}
-      {page === 'settings' && <SettingsPage />}
-      {page === 'hardware' && <HardwarePage />}
-      {page === 'junk' && <JunkPage />}
-      {page === 'developer' && <DeveloperPage />}
-      {page === 'large' && <LargeFilesPage />}
-      {page === 'tidy' && <TidyPage />}
-      {page === 'apps' && <AppsPage />}
-      {page === 'activity' && <ActivityPage />}
-      {page === 'privacy' && <PrivacyPage />}
-      {page === 'gpu' && <GpuPage />}
-      {page === 'startup' && <StartupPage />}
-      {page === 'network' && <NetworkPage />}
-      {page === 'performance' && <PerformancePage />}
+      {visited.map((id) => (
+        <PageActiveContext.Provider key={id} value={id === page}>
+          <div className="page-slot" hidden={id !== page}>
+            {renderPage(id, setPage)}
+          </div>
+        </PageActiveContext.Provider>
+      ))}
       <CommandPalette open={palette} onClose={() => setPalette(false)} go={go} />
       <ConfirmSheet />
       <Toasts />
@@ -77,12 +73,36 @@ function Layout() {
   );
 }
 
+function renderPage(id: PageId, go: (p: PageId) => void): ReactNode {
+  switch (id) {
+    case 'overview': return <Overview go={go} />;
+    case 'storage': return <StoragePage />;
+    case 'updates': return <UpdatesPage />;
+    case 'settings': return <SettingsPage />;
+    case 'hardware': return <HardwarePage />;
+    case 'junk': return <JunkPage />;
+    case 'developer': return <DeveloperPage />;
+    case 'large': return <LargeFilesPage />;
+    case 'tidy': return <TidyPage />;
+    case 'apps': return <AppsPage />;
+    case 'activity': return <ActivityPage />;
+    case 'privacy': return <PrivacyPage />;
+    case 'gpu': return <GpuPage />;
+    case 'startup': return <StartupPage />;
+    case 'network': return <NetworkPage />;
+    case 'performance': return <PerformancePage />;
+  }
+}
+
 export function App() {
   return (
     <IconContext.Provider value={{ weight: 'regular', mirrored: false }}>
-      <StoreProvider>
-        <Layout />
-      </StoreProvider>
+      {/* Follows Windows' "Animation effects" setting. */}
+      <MotionConfig reducedMotion="user">
+        <StoreProvider>
+          <Layout />
+        </StoreProvider>
+      </MotionConfig>
     </IconContext.Provider>
   );
 }

@@ -32,6 +32,7 @@ const api: ClearwiseApi = {
   app: {
     isAdmin: () => call('app:isAdmin'),
     drives: () => call('app:drives'),
+    quickClean: () => call('app:quickClean'),
     pickFolder: () => call('app:pickFolder'),
     reveal: (p) => call('app:reveal', p),
     defaultRoots: () => call('app:defaultRoots'),
@@ -74,6 +75,12 @@ const api: ClearwiseApi = {
     inventory: () => call('hw:inventory'),
     sensors: () => call('hw:sensors'),
     diskSensors: () => call('hw:disks'),
+    laptopStatus: () => call('hw:laptop'),
+    setMode: (mode) => call('hw:mode', mode),
+    setChargeLimit: (limit) => call('hw:charge', limit),
+    setKeyboard: (level) => call('hw:keyboard', level),
+    setRefreshRate: (hz) => call('hw:refresh', hz),
+    setBatteryRefresh: (on) => call('hw:batteryRefresh', on),
   },
   gpu: {
     snapshot: () => call('gpu:snapshot'),

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppWindow, Info, Monitor, Plus, Thermometer } from '../components/icons';
 import { api } from '../lib/api';
-import { errorText } from '../lib/hooks';
+import { errorText, usePageActive } from '../lib/hooks';
 import { useStore } from '../lib/store';
 import { PageShell } from '../components/Shell';
 import { Badge, Button, Group, Meter, Note, Row, Segmented, Skel, SkeletonRows, Sparkline, Spinner, Switch } from '../components/ui';
@@ -122,11 +122,13 @@ export function GpuPage() {
     inFlight.current = false;
   }, []);
 
+  const active = usePageActive();
   useEffect(() => {
+    if (!active) return;
     void refresh();
     const id = setInterval(() => void refresh(), 3000);
     return () => clearInterval(id);
-  }, [refresh]);
+  }, [refresh, active]);
 
   const hybrid = (snap?.gpus.length ?? 0) > 1;
   const gpuName = (luid: string) => {

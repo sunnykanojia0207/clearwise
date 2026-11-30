@@ -1,5 +1,5 @@
 import { app } from 'electron';
-import { promises as fs } from 'node:fs';
+import { promises as fs, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { AppSettings, CleanupRecord } from '../../src/shared/types';
 
@@ -66,4 +66,28 @@ export async function addHistory(rec: Omit<CleanupRecord, 'at'>): Promise<void> 
 
 export async function clearHistory(): Promise<void> {
   await writeJson('history.json', { items: [] });
+}
+
+/* ------------------------------------------------------------ window bounds */
+
+export interface WindowBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  maximized: boolean;
+}
+
+/** Read synchronously: the window is created before anything async can run. */
+export function readBoundsSync(): WindowBounds | null {
+  try {
+    const b = JSON.parse(readFileSync(file('window.json'), 'utf8')) as WindowBounds;
+    return [b.x, b.y, b.width, b.height].every(Number.isFinite) ? b : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveBounds(b: WindowBounds): void {
+  void writeJson('window.json', b).catch(() => undefined);
 }

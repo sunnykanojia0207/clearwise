@@ -90,7 +90,7 @@ export function parseNvidiaSmi(text: string) {
     .filter((c) => c.length >= 9 && c[0])
     .map((c) => {
       const num = (s: string) => (/^-?[\d.]+$/.test(s) ? Number(s) : null);
-      return { name: c[0], temp: num(c[1]), util: num(c[2]), memUsedMb: num(c[3]), memTotalMb: num(c[4]), powerW: num(c[5]), clockMhz: num(c[6]), fanPct: num(c[7]), driver: c[8] };
+      return { name: c[0], temp: num(c[1]), util: num(c[2]), memUsedMb: num(c[3]), memTotalMb: num(c[4]), powerW: num(c[5]), clockMhz: num(c[6]), fanPct: num(c[7]), driver: c[8], memClockMhz: num(c[9] ?? ''), maxClockMhz: num(c[10] ?? ''), pstate: c[11] && /^P\d+$/.test(c[11]) ? c[11] : null };
     });
 }
 
@@ -107,7 +107,7 @@ export async function nvidiaSmi() {
   } catch {
     return [];
   }
-  const r = await runCmd(exe, ['--query-gpu=name,temperature.gpu,utilization.gpu,memory.used,memory.total,power.draw,clocks.gr,fan.speed,driver_version', '--format=csv,noheader,nounits'], 10_000);
+  const r = await runCmd(exe, ['--query-gpu=name,temperature.gpu,utilization.gpu,memory.used,memory.total,power.draw,clocks.gr,fan.speed,driver_version,clocks.mem,clocks.max.gr,pstate', '--format=csv,noheader,nounits'], 10_000);
   return r.code === 0 ? parseNvidiaSmi(r.out) : [];
 }
 

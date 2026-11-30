@@ -1,14 +1,11 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { toast as sonner } from 'sonner';
 import { api } from './api';
 import { errorText } from './hooks';
 import type { ActionResult, CategoryInfo, CategoryScan, CleanSummary } from '../../shared/types';
 
 /* ------------------------------------------------------------------ Toasts */
-export interface Toast {
-  id: number;
-  tone: 'success' | 'error' | 'info';
-  text: string;
-}
+export type ToastTone = 'success' | 'error' | 'info';
 
 /* -------------------------------------------------------------- Confirm UI */
 export interface ConfirmOptions {
@@ -41,8 +38,7 @@ const patch =
   (s: JunkState): JunkState => ({ ...s, [scope]: { ...s[scope], ...p } });
 
 interface Ctx {
-  toasts: Toast[];
-  toast: (text: string, tone?: Toast['tone']) => void;
+  toast: (text: string, tone?: ToastTone) => void;
   report: (r: ActionResult) => void;
   confirm: (o: ConfirmOptions) => Promise<boolean>;
   confirmState: (ConfirmOptions & { resolve: (v: boolean) => void }) | null;
@@ -64,12 +60,11 @@ interface Ctx {
 const StoreContext = createContext<Ctx | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [toasts, setToasts] = useState<Toast[]>([]);
-  const nextId = useRef(1);
-  const toast = useCallback((text: string, tone: Toast['tone'] = 'success') => {
-    const id = nextId.current++;
-    setToasts((t) => [...t.slice(-2), { id, text, tone }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3800);
+  // Notifications are rendered by Sonner (<Toaster /> in Overlays).
+  const toast = useCallback((text: string, tone: ToastTone = 'success') => {
+    if (tone === 'error') sonner.error(text, { duration: 6000 });
+    else if (tone === 'info') sonner.info(text);
+    else sonner.success(text);
   }, []);
   const report = useCallback(
     (r: ActionResult) => {
@@ -189,8 +184,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const setMemo = useCallback((key: string, value: unknown) => setMemoState((m) => ({ ...m, [key]: value })), []);
 
   const value = useMemo<Ctx>(
-    () => ({ toasts, toast, report, confirm, confirmState, junk, scanJunk, cleanJunk, toggleJunk, setJunkSelection, isAdmin, setIsAdmin, advanced, setAdvanced, memo, setMemo }),
-    [toasts, toast, report, confirm, confirmState, junk, scanJunk, cleanJunk, toggleJunk, setJunkSelection, isAdmin, advanced, setAdvanced, memo, setMemo],
+    () => ({ toast, report, confirm, confirmState, junk, scanJunk, cleanJunk, toggleJunk, setJunkSelection, isAdmin, setIsAdmin, advanced, setAdvanced, memo, setMemo }),
+    [toast, report, confirm, confirmState, junk, scanJunk, cleanJunk, toggleJunk, setJunkSelection, isAdmin, advanced, setAdvanced, memo, setMemo],
   );
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

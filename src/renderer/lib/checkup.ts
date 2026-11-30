@@ -211,7 +211,8 @@ export async function runCheckup(
         id: 'battery',
         level: 'tip',
         title: `Your battery holds ${Math.round((h.battery.full / h.battery.design) * 100)}% of its original charge`,
-        explain: 'Batteries wear out with age, so it runs out sooner than when it was new. Below about 70% a replacement is worth considering. This is normal wear, not a fault.',
+        explain: 'Batteries wear out with age, so it runs out sooner than when it was new. Below about 70% a replacement is worth considering. This is normal wear, not a fault. If your laptop is usually plugged in, a charge limit of 80% slows further wear.',
+        go: { page: 'hardware', label: 'Charge limit' },
       });
     if (h.pendingReboot.length)
       f.push({ id: 'reboot', level: 'tip', title: 'A restart is needed to finish updates', explain: 'Some updates or files are waiting to be replaced. Restart when you have a moment.' });

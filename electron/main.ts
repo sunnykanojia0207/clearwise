@@ -1,4 +1,6 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, powerMonitor, screen, shell, type IpcMainInvokeEvent } from 'electron';
+import { CHARGE_LIMITS, KEYBOARD_LEVELS, PERF_MODES, laptopSupport, setChargeLimit, setKeyboardLight, setPerformanceMode, type PerfMode } from './features/asus';
+import { displayRates, setRefreshRate } from './features/display';
 import path from 'node:path';
 import os from 'node:os';
 import { promises as fs } from 'node:fs';
@@ -21,7 +23,7 @@ import { DRIVER_PAGES, gpuSnapshot, setGpuPreference, setHardwareScheduling } fr
 import { autoCleanEnabled, safetyCheck, setAutoClean, setVisualEffectsReduced, turnOffProxy, visualEffectsReduced } from './features/extras';
 import { CATALOG } from './features/junkCatalog';
 import { Notification } from 'electron';
-import { addHistory, clearHistory, getSettings, readHistory, saveSettings } from './lib/store';
+import { addHistory, clearHistory, getSettings, readBoundsSync, readHistory, saveBounds, saveSettings } from './lib/store';
 import { setStartWithWindows, setTray, startedHidden, startMonitor, startsWithWindows, trayActive } from './features/tray';
 import { installUpdates, pendingUpdates, updateHistory } from './features/winupdate';
 import { assertDeletable } from './lib/safety';
@@ -48,15 +50,16 @@ function showWindow(page?: string, action?: string) {
 }
 
 /** Safe, non-admin junk cleanup used by the weekly task and the tray. */
-async function quickClean(kind: 'auto' | 'quick'): Promise<{ freed: number; message: string }> {
+async function quickClean(kind: 'auto' | 'quick', label?: string): Promise<{ freed: number; message: string }> {
   const ids = CATALOG.filter((c) => c.defaultSelected && c.risk === 'safe' && !c.requiresAdmin).map((c) => c.id);
   const s = await cleanCategories(ids, () => undefined).catch(() => null);
   const freed = s?.freedBytes ?? 0;
-  await addHistory({ kind, label: kind === 'auto' ? 'Weekly automatic clean' : 'Quick clean from the tray', freedBytes: freed, items: s?.deletedFiles ?? 0 }).catch(() => undefined);
+  await addHistory({ kind, label: label ?? (kind === 'auto' ? 'Weekly automatic clean' : 'Quick clean from the tray'), freedBytes: freed, items: s?.deletedFiles ?? 0 }).catch(() => undefined);
   return { freed, message: freed > 0 ? `Freed ${(freed / 1024 ** 3).toFixed(2)} GB of junk files.` : 'Nothing needed cleaning.' };
 }
 
-if (!app.requestSingleInstanceLock()) app.quit();
+// Test tours run beside a normal copy, so they skip the one-copy rule.
+if (!process.env.CLEARWISE_TOUR && !app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => showWindow());
 
 const overlay = () => ({
@@ -65,10 +68,21 @@ const overlay = () => ({
   height: 52,
 });
 
+/** Last window size and place, if it still fits on a connected screen. */
+function savedBounds() {
+  const b = readBoundsSync();
+  if (!b) return null;
+  const area = screen.getDisplayMatching(b).workArea;
+  const visible = b.x < area.x + area.width - 80 && b.x + b.width > area.x + 80 && b.y >= area.y - 8 && b.y < area.y + area.height - 80;
+  return visible ? b : null;
+}
+
 function createWindow() {
+  const saved = savedBounds();
   win = new BrowserWindow({
-    width: 1200,
-    height: 800,
+    width: Math.max(960, saved?.width ?? 1200),
+    height: Math.max(640, saved?.height ?? 800),
+    ...(saved ? { x: saved.x, y: saved.y } : {}),
     minWidth: 960,
     minHeight: 640,
     title: 'Clearwise',
@@ -86,10 +100,35 @@ function createWindow() {
       spellcheck: false,
     },
   });
-  win.once('ready-to-show', () => {
+  // 'ready-to-show' sometimes never fires for a hidden, transparent (Mica)
+  // window, which left Clearwise running with no window. Show on whichever
+  // comes first: ready-to-show, page loaded, or a 4-second fallback.
+  let shown = false;
+  const firstShow = () => {
+    if (shown || !win || win.isDestroyed()) return;
+    shown = true;
     // Launched at sign-in with the tray on: stay in the tray until clicked.
-    if (!(startedHidden() && trayActive())) win?.show();
-  });
+    if (!(startedHidden() && trayActive())) {
+      if (saved?.maximized) win.maximize();
+      win.show();
+    }
+  };
+  // Remember size and place for next time.
+  let boundsTimer: NodeJS.Timeout | undefined;
+  const rememberBounds = () => {
+    clearTimeout(boundsTimer);
+    boundsTimer = setTimeout(() => {
+      if (!win || win.isDestroyed() || win.isMinimized()) return;
+      saveBounds({ ...win.getNormalBounds(), maximized: win.isMaximized() });
+    }, 600);
+  };
+  win.on('resize', rememberBounds);
+  win.on('move', rememberBounds);
+  win.on('maximize', rememberBounds);
+  win.on('unmaximize', rememberBounds);
+  win.once('ready-to-show', firstShow);
+  win.webContents.once('did-finish-load', firstShow);
+  setTimeout(firstShow, 4000);
   win.on('close', (e) => {
     if (!quitting && trayActive()) {
       e.preventDefault();
@@ -184,6 +223,11 @@ async function fileIcon(exe: string): Promise<string | null> {
 function registerIpc() {
   handle('app:isAdmin', () => isAdmin());
   handle('app:drives', () => fixedDrives());
+  // Safe, no-admin junk categories only (the same set as the tray's quick clean).
+  handle('app:quickClean', async () => {
+    const r = await quickClean('quick', 'Quick clean from Home');
+    return { ok: true, message: r.message, freedBytes: r.freed };
+  });
   handle('app:pickFolder', async () => {
     const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory'] });
     return r.canceled ? null : (r.filePaths[0] ?? null);
@@ -316,6 +360,45 @@ function registerIpc() {
   handle('hw:inventory', () => getInventory());
   handle('hw:sensors', () => hardwareSensors(baseMhz));
   handle('hw:disks', () => diskSensors());
+  handle('hw:laptop', async () => {
+    const [support, display, s] = await Promise.all([laptopSupport(), displayRates(), getSettings()]);
+    return { support, display, onBattery: powerMonitor.isOnBatteryPower(), saved: s.laptop ?? {} };
+  });
+  // Laptop controls: the renderer names a choice; only allow-listed values reach the firmware.
+  handle('hw:mode', async (_e, v) => {
+    const mode = str(v, 12) as PerfMode;
+    if (!(mode in PERF_MODES)) throw new Error('Unknown performance mode');
+    if (!(await setPerformanceMode(mode))) return { ok: false, message: 'The laptop did not accept the change.' };
+    await saveLaptop({ mode });
+    return { ok: true, message: `${mode[0].toUpperCase()}${mode.slice(1)} mode is on.` };
+  });
+  handle('hw:charge', async (_e, v) => {
+    const limit = Number(v);
+    if (!CHARGE_LIMITS.includes(limit as 60 | 80 | 100)) throw new Error('Unsupported charge limit');
+    if (!(await setChargeLimit(limit))) return { ok: false, message: 'The laptop did not accept the change.' };
+    await saveLaptop({ chargeLimit: limit as 60 | 80 | 100 });
+    return { ok: true, message: limit === 100 ? 'The battery charges fully again.' : `The battery now stops charging at ${limit}%.` };
+  });
+  handle('hw:keyboard', async (_e, v) => {
+    const level = Number(v);
+    if (!KEYBOARD_LEVELS.includes(level as 0 | 1 | 2 | 3)) throw new Error('Unsupported brightness');
+    if (!(await setKeyboardLight(level))) return { ok: false, message: 'The laptop did not accept the change.' };
+    await saveLaptop({ keyboard: level as 0 | 1 | 2 | 3 });
+    return { ok: true, message: level === 0 ? 'Keyboard light is off.' : 'Keyboard light changed.' };
+  });
+  handle('hw:refresh', async (_e, v) => {
+    const hz = Number(v);
+    const { rates } = await displayRates();
+    if (!rates.includes(hz)) throw new Error('This screen does not offer that refresh rate.');
+    const ok = await setRefreshRate(hz);
+    return ok ? { ok: true, message: `The screen now runs at ${hz} Hz.` } : { ok: false, message: 'Windows did not accept that refresh rate.' };
+  });
+  handle('hw:batteryRefresh', async (_e, v) => {
+    const on = v === true;
+    await saveLaptop({ batteryRefresh: on });
+    if (on) await applyBatteryRefresh();
+    return { ok: true, message: on ? 'The screen will use its lowest refresh rate on battery.' : 'Automatic refresh rate is off.' };
+  });
   handle('gpu:snapshot', () => gpuSnapshot(fileIcon));
   handle('gpu:pref', (_e, p, pref) => {
     const v = str(pref, 10);
@@ -524,7 +607,37 @@ app.whenReady().then(() => {
     if (startedHidden() && !s.tray) win?.show();
   });
   startMonitor(trayHooks);
+  setTimeout(() => void restoreLaptop().catch(() => undefined), 5000);
+  powerMonitor.on('on-battery', () => void applyBatteryRefresh().catch(() => undefined));
+  powerMonitor.on('on-ac', () => void applyBatteryRefresh().catch(() => undefined));
 });
+
+async function saveLaptop(patch: NonNullable<Awaited<ReturnType<typeof getSettings>>['laptop']>) {
+  const cur = await getSettings();
+  await saveSettings({ laptop: { ...(cur.laptop ?? {}), ...patch } });
+}
+
+/** Lowest refresh rate on battery, highest plugged in (when the user turned it on). */
+async function applyBatteryRefresh() {
+  const s = await getSettings();
+  if (!s.laptop?.batteryRefresh) return;
+  const { current, rates } = await displayRates();
+  if (rates.length < 2) return;
+  const want = powerMonitor.isOnBatteryPower() ? rates[0] : rates[rates.length - 1];
+  if (want !== current) await setRefreshRate(want).catch(() => false);
+}
+
+/**
+ * Many ASUS laptops forget the charge limit after a restart; Clearwise sets
+ * it again when it starts. Performance mode and keyboard light persist in
+ * firmware, so they are not re-sent.
+ */
+async function restoreLaptop() {
+  const s = await getSettings();
+  const limit = s.laptop?.chargeLimit;
+  if (limit && limit < 100) await setChargeLimit(limit).catch(() => false);
+  await applyBatteryRefresh();
+}
 
 const trayHooks = {
   show: (page?: string, action?: string) => showWindow(page, action),

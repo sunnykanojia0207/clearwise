@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Circuitry, Activity, AppWindow, RefreshCw, SlidersHorizontal, Search, Code2, Cpu, Gauge, Layers, ShieldCheck, Monitor, HardDrive, LayoutGrid, Power, Sparkles, Wifi, type IconType } from './icons';
 import { formatBytes } from '../../shared/format';
 import { useStore } from '../lib/store';
@@ -51,6 +51,14 @@ export function Sidebar({ page, go, onSearch }: { page: PageId; go: (p: PageId) 
   const devTotal = Object.values(junk.results)
     .filter((r) => r.group === 'developer')
     .reduce((a, r) => a + (r.bytes ?? 0), 0);
+  // One highlight that glides to the active item (CSS transform, always lands exactly).
+  const navRef = useRef<HTMLElement>(null);
+  const [pill, setPill] = useState<{ top: number; height: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = navRef.current?.querySelector<HTMLElement>('.nav-item[aria-current="page"]');
+    setPill(el ? { top: el.offsetTop, height: el.offsetHeight } : null);
+  }, [page, advanced]);
+
   const meta: Partial<Record<PageId, string>> = {
     junk: junkTotal > 0 ? formatBytes(junkTotal) : undefined,
     developer: devTotal > 0 ? formatBytes(devTotal) : undefined,
@@ -67,7 +75,8 @@ export function Sidebar({ page, go, onSearch }: { page: PageId; go: (p: PageId) 
       <button className="nav-search" onClick={onSearch} aria-label="Search Clearwise (Ctrl+K)">
         <Search size={14} aria-hidden /> <span>Search</span> <kbd>Ctrl K</kbd>
       </button>
-      <nav className="nav" aria-label="Sections">
+      <nav className="nav" aria-label="Sections" ref={navRef}>
+        {pill && <span className="nav-pill" aria-hidden style={{ transform: `translateY(${pill.top}px)`, height: pill.height }} />}
         {NAV.map((s) => (
           <div key={s.section || 'top'}>
             {s.section && <div className="nav-section">{s.section}</div>}
@@ -76,7 +85,7 @@ export function Sidebar({ page, go, onSearch }: { page: PageId; go: (p: PageId) 
                 <span className="nav-icon" aria-hidden>
                   <it.icon size={17} weight={page === it.id ? 'fill' : 'regular'} />
                 </span>
-                {it.label}
+                <span className="nav-label">{it.label}</span>
                 {meta[it.id] && <span className="nav-meta num">{meta[it.id]}</span>}
               </button>
             ))}
@@ -87,30 +96,47 @@ export function Sidebar({ page, go, onSearch }: { page: PageId; go: (p: PageId) 
         <label className="adv-toggle">
           <span>
             <span className="t-callout" style={{ display: 'block', fontWeight: 540, color: 'var(--text)' }}>Advanced tools</span>
-            <span className="t-caption c-3">{advanced ? 'Showing technical options' : 'Hidden to keep things simple'}</span>
+            <span className="t-caption c-3">{advanced ? 'Showing technical options' : 'Off: simple view'}</span>
           </span>
           <Switch checked={advanced} onChange={setAdvanced} label="Show advanced tools" />
         </label>
         <div className="t-caption c-3" style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 10 }}>
           <Cpu size={12} aria-hidden />
-          {isAdmin == null ? 'Checking permissions…' : isAdmin ? 'Running as administrator' : 'Asks permission before system changes'}
+          {isAdmin == null ? 'Checking permissions…' : isAdmin ? 'Running as administrator' : 'Asks before system changes'}
         </div>
       </div>
     </aside>
   );
 }
 
-export function PageShell({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
+/**
+ * Page frame with an Apple-style large title: the big title scrolls away and
+ * a compact one fades into the frosted toolbar. Content scrolls under it.
+ */
+export function PageShell({ title, largeTitle, actions, children }: { title: string; largeTitle?: string; actions?: ReactNode; children: ReactNode }) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onScroll = () => setScrolled(el.scrollTop > 34);
+    onScroll();
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => el.removeEventListener('scroll', onScroll);
+  }, []);
   return (
-    <main className="main">
+    <main className="main" data-scrolled={scrolled || undefined}>
       <header className="toolbar">
-        <h1 className="toolbar-title t-title3" style={{ margin: 0 }}>
+        <div className="toolbar-title" aria-hidden>
           {title}
-        </h1>
+        </div>
         {actions && <div className="toolbar-actions">{actions}</div>}
       </header>
-      <div className="scroll">
-        <div className="page">{children}</div>
+      <div className="scroll" ref={scrollRef}>
+        <div className="page">
+          <h1 className="page-title">{largeTitle ?? title}</h1>
+          {children}
+        </div>
       </div>
     </main>
   );

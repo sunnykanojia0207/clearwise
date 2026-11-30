@@ -82,7 +82,7 @@ A single scan covers junk files, free space, memory, startup apps, power setting
 ### Your PC
 | Area | What it does |
 |---|---|
-| **Hardware** | Every component with live readings: processor usage, real clock speed and firmware voltage; system and GPU temperatures as gauges with history; battery voltage, current, power and health; memory sticks per slot (brand, part number, speed, channel); drives with health, usage and, with one admin prompt, temperature, wear and power-on hours; displays, motherboard and BIOS, keyboard and pointing devices, audio, camera, network, Bluetooth and USB. Readings Windows does not expose (often fan speed) are labelled as not reported, never estimated. |
+| **Hardware** | Every component with live readings: processor usage, real clock speed and firmware voltage; system and GPU temperatures as gauges with history; battery voltage, current, power and health; memory sticks per slot (brand, part number, speed, channel); drives with health, usage and, with one admin prompt, temperature, wear and power-on hours; displays, motherboard and BIOS, keyboard and pointing devices, audio, camera, network, Bluetooth and USB. On ASUS laptops, live fan speeds (RPM) from the ASUS firmware, the same values Armoury Crate shows, plus the graphics card's memory clock and power state. **Laptop controls**: performance mode, battery charge limit and keyboard light on ASUS laptops, and screen refresh rate (with automatic low rate on battery) on any PC. Readings a PC does not expose are labelled as not reported, never estimated. |
 
 ### Protect
 | Area | What it does |
@@ -167,7 +167,7 @@ DESIGN.md                 design system (tokens, type, components, motion)
 ```
 
 ### Tech stack
-Electron 45 · React 19 · TypeScript 7 (strict) · Vite 8 · Vitest 5 · Geist and Geist Mono · Phosphor Icons · electron-builder
+Electron 45 · React 19 · TypeScript 7 (strict) · Vite 8 · Vitest 5 · Geist and Geist Mono · Phosphor Icons · Motion · Sonner · cmdk · NumberFlow · electron-builder
 
 ## Design
 

@@ -452,7 +452,22 @@ export interface HardwareSensors {
   battery: { volts: number; watts: number; amps: number; remainingMwh: number; pluggedIn: boolean; charging: boolean; discharging: boolean } | null;
   memUsedBytes: number;
   memTotalBytes: number;
-  gpus: { name: string; tempC: number | null; usage: number | null; watts: number | null; clockMhz: number | null; fanPct: number | null; memUsedMb: number | null; memTotalMb: number | null }[];
+  gpus: {
+    name: string;
+    tempC: number | null;
+    usage: number | null;
+    watts: number | null;
+    clockMhz: number | null;
+    fanPct: number | null;
+    memUsedMb: number | null;
+    memTotalMb: number | null;
+    memClockMhz: number | null;
+    maxClockMhz: number | null;
+    /** Power state: P0 = full speed ... P8 = idle. */
+    pstate: string | null;
+  }[];
+  /** Fan speeds from the PC maker's firmware (ASUS laptops), empty when not available. */
+  fans: { name: string; rpm: number }[];
 }
 
 export interface DiskSensor {
@@ -474,6 +489,24 @@ export interface AppSettings {
   /** Keep running in the tray when the window is closed. */
   tray: boolean;
   alerts: { disk: boolean; heat: boolean; memory: boolean };
+  /** Laptop controls chosen in Clearwise (re-applied at start where the firmware forgets them). */
+  laptop?: {
+    mode?: PerfMode;
+    chargeLimit?: 60 | 80 | 100;
+    keyboard?: 0 | 1 | 2 | 3;
+    /** Lowest refresh rate on battery, highest when plugged in. */
+    batteryRefresh?: boolean;
+  };
+}
+
+export type PerfMode = 'silent' | 'balanced' | 'turbo';
+
+export interface LaptopStatus {
+  /** Firmware controls this laptop offers (ASUS only for now). */
+  support: { asus: boolean; perfMode: boolean; chargeLimit: boolean; keyboard: boolean };
+  display: { current: number; rates: number[] };
+  onBattery: boolean;
+  saved: NonNullable<AppSettings['laptop']>;
 }
 
 export interface CleanupRecord {
@@ -536,6 +569,8 @@ export interface ClearwiseApi {
   app: {
     isAdmin(): Promise<boolean>;
     drives(): Promise<DriveInfo[]>;
+    /** Cleans the safe junk categories (no admin, no Recycle Bin, no Downloads). */
+    quickClean(): Promise<ActionResult & { freedBytes: number }>;
     pickFolder(): Promise<string | null>;
     reveal(path: string): Promise<void>;
     defaultRoots(): Promise<string[]>;
@@ -578,6 +613,12 @@ export interface ClearwiseApi {
     inventory(): Promise<HardwareInventory>;
     sensors(): Promise<HardwareSensors>;
     diskSensors(): Promise<{ disks: DiskSensor[]; cancelled?: boolean }>;
+    laptopStatus(): Promise<LaptopStatus>;
+    setMode(mode: PerfMode): Promise<ActionResult>;
+    setChargeLimit(limit: 60 | 80 | 100): Promise<ActionResult>;
+    setKeyboard(level: 0 | 1 | 2 | 3): Promise<ActionResult>;
+    setRefreshRate(hz: number): Promise<ActionResult>;
+    setBatteryRefresh(on: boolean): Promise<ActionResult>;
   };
   gpu: {
     snapshot(): Promise<GpuSnapshot>;

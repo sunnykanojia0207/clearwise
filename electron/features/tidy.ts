@@ -5,6 +5,8 @@ import crypto from 'node:crypto';
 import { createLimiter } from '../lib/fsutil';
 import { assertDeletable } from '../lib/safety';
 import { SKIP_DIRS } from './projects';
+import { fastFindLarge } from '../lib/fastsize';
+import { DEPENDENCY_DIRS } from './large';
 import type { BrokenShortcut, DuplicateGroup, EmptyFolder, ProgressEvent } from '../../src/shared/types';
 
 /**
@@ -45,7 +47,7 @@ async function walkFiles(roots: string[], minBytes: number, ctx: Ctx): Promise<F
         const full = path.join(dir, e.name);
         const lower = e.name.toLowerCase();
         if (e.isDirectory()) {
-          if (SKIP_DIRS.has(lower) || lower === 'node_modules' || lower.startsWith('$')) return;
+          if (SKIP_DIRS.has(lower) || DEPENDENCY_DIRS.includes(lower) || lower.startsWith('$')) return;
           return walk(full, depth + 1);
         }
         if (!e.isFile()) return;
@@ -58,7 +60,29 @@ async function walkFiles(roots: string[], minBytes: number, ctx: Ctx): Promise<F
       }),
     );
   }
-  for (const r of roots) await walk(r, 0);
+  ctx.emit({ task: 'tidy', message: `Looking in ${roots.join(' and ')}` });
+  await Promise.all(roots.map(async (r) => {
+    if (ctx.signal.aborted) return;
+    try {
+      // Fast listing (sizes from the directory, cloud-only files skipped so
+      // nothing gets downloaded); only candidates get a stat for hard links.
+      const found = await fastFindLarge(r, minBytes, [...SKIP_DIRS, ...DEPENDENCY_DIRS], 200_000, ctx.signal);
+      ctx.emit({ task: 'tidy', message: `Found ${found.length} files of ${Math.round(minBytes / 1048576)} MB or more in ${r}` });
+      await Promise.all(
+        found.map(async (f) => {
+          try {
+            const st = await limit(() => fs.stat(f.path, { bigint: true }));
+            out.push({ path: f.path, size: Number(st.size), mtime: Number(st.mtimeMs), key: `${st.dev}:${st.ino}` });
+          } catch {
+            /* gone or unreadable */
+          }
+        }),
+      );
+    } catch {
+      if (ctx.signal.aborted) return;
+      await walk(r, 0); // PowerShell unavailable: slower Node walk.
+    }
+  }));
   return out;
 }
 

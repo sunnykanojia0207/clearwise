@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppWindow, ChevronDown, Cpu, HardDrive, Info, MemoryStick, RefreshCw, Search, ShieldCheck } from '../components/icons';
 import { api } from '../lib/api';
-import { errorText } from '../lib/hooks';
+import { errorText, usePageActive } from '../lib/hooks';
 import { useStore } from '../lib/store';
 import { PageShell } from '../components/Shell';
 import { LockFinderGroup } from '../components/IssueGroups';
@@ -75,12 +75,14 @@ export function ActivityPage() {
     setLoading(false);
   }, []);
 
+  const active = usePageActive();
   useEffect(() => {
+    if (!active) return;
     void refresh();
     if (!live) return;
     const id = setInterval(() => void refresh(), 4000);
     return () => clearInterval(id);
-  }, [live, refresh]);
+  }, [live, refresh, active]);
 
   const groups = useMemo(() => {
     if (!snap) return [];

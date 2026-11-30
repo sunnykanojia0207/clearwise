@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import type { ProgressEvent } from '../../shared/types';
 
@@ -50,15 +50,25 @@ export function useProgress(task: ProgressEvent['task'] | ProgressEvent['task'][
   return [ev, setEv] as const;
 }
 
+/**
+ * Pages stay mounted after their first visit so running work (Check my PC,
+ * scans, searches) survives switching pages. This tells a page whether it is
+ * the one on screen, so live refreshes pause while it is hidden.
+ */
+export const PageActiveContext = createContext(true);
+export const usePageActive = () => useContext(PageActiveContext);
+
+/** Repeats `fn` every `ms` while the page is on screen (and once when it comes back). */
 export function useInterval(fn: () => void, ms: number | null) {
   const ref = useRef(fn);
   ref.current = fn;
+  const active = usePageActive();
   useEffect(() => {
-    if (ms == null) return;
+    if (ms == null || !active) return;
     ref.current();
     const id = setInterval(() => ref.current(), ms);
     return () => clearInterval(id);
-  }, [ms]);
+  }, [ms, active]);
 }
 
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;

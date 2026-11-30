@@ -16,6 +16,7 @@ export function AppsPage() {
   const [apps, reloadApps] = useAsync(() => api.apps.list(), []);
   const [updates, reloadUpdates] = useAsync(() => api.apps.updates(), []);
   const [sort, setSort] = useState<Sort>('size');
+  const [allUpdates, setAllUpdates] = useState(false);
   const [kind, setKind] = useState<Kind>('all');
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
@@ -89,7 +90,7 @@ export function AppsPage() {
       <p className="page-intro">Programs you no longer use take space and often run updaters in the background. Updating the rest keeps them fast and secure.</p>
 
       <Group
-        title="Updates"
+        title={upd?.updates.length ? `${plural(upd.updates.length, 'update')} available` : 'Updates'}
         aside={
           upd?.available && upd.updates.length > 1 ? (
             <Button variant="primary" disabled={!!busy} onClick={updateAll}>
@@ -103,7 +104,7 @@ export function AppsPage() {
         {updates.status === 'error' && <Row title="Couldn't check for updates" sub={updates.error} />}
         {upd && !upd.available && <Row title="winget is not installed" sub="Install “App Installer” from the Microsoft Store to get app updates here." />}
         {upd?.available && upd.updates.length === 0 && <Row title="Everything is up to date" sub="No updates were found for apps winget knows about." />}
-        {upd?.updates.map((u) => (
+        {upd?.updates.slice(0, allUpdates ? undefined : 6).map((u) => (
           <Row
             key={u.id}
             title={<span className="truncate">{u.name}</span>}
@@ -119,6 +120,15 @@ export function AppsPage() {
             }
           />
         ))}
+        {upd && upd.updates.length > 6 && (
+          <Row
+            title={
+              <Button variant="plain" onClick={() => setAllUpdates((v) => !v)}>
+                {allUpdates ? 'Show fewer' : `Show all ${upd.updates.length}`}
+              </Button>
+            }
+          />
+        )}
       </Group>
 
       <Group

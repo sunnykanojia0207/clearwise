@@ -5,7 +5,7 @@ import { errorText, useProgress } from '../lib/hooks';
 import { useStore } from '../lib/store';
 import { PageShell } from '../components/Shell';
 import { FileTypeBreakdown } from '../components/ExtraGroups';
-import { Button, Checkbox, Empty, Group, Progress, Row, Segmented } from '../components/ui';
+import { Button, Checkbox, Elapsed, Empty, Group, Progress, Row, Segmented } from '../components/ui';
 import { formatBytes, plural, timeAgo } from '../../shared/format';
 import type { LargeFileItem } from '../../shared/types';
 
@@ -140,7 +140,7 @@ export function LargeFilesPage() {
 
       {phase === 'scanning' && (
         <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div className="t-headline">Searching</div>
+          <div className="t-headline" style={{ display: 'flex', justifyContent: 'space-between' }}>Searching <Elapsed /></div>
           <Progress label="Searching for large files" />
           <div className="t-callout c-2 truncate">{progress?.message ?? 'Starting…'}</div>
         </div>

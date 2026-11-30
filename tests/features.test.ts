@@ -113,8 +113,8 @@ describe('health and privacy', () => {
 describe('gpu helpers', async () => {
   const { parseNvidiaSmi, parsePreference, vendorOf } = await import('../electron/features/gpu');
   it('parses nvidia-smi csv, treating [N/A] as missing', () => {
-    expect(parseNvidiaSmi('NVIDIA GeForce GTX 1650, 62.80, 3, 467, 4096, 3.18, 300, [N/A], 621.40\r\n')).toEqual([
-      { name: 'NVIDIA GeForce GTX 1650', temp: 62.8, util: 3, memUsedMb: 467, memTotalMb: 4096, powerW: 3.18, clockMhz: 300, fanPct: null, driver: '621.40' },
+    expect(parseNvidiaSmi('NVIDIA GeForce GTX 1650, 62.80, 3, 467, 4096, 3.18, 300, [N/A], 621.40, 405, 1785, P8\r\n')).toEqual([
+      { name: 'NVIDIA GeForce GTX 1650', temp: 62.8, util: 3, memUsedMb: 467, memTotalMb: 4096, powerW: 3.18, clockMhz: 300, fanPct: null, driver: '621.40', memClockMhz: 405, maxClockMhz: 1785, pstate: 'P8' },
     ]);
     expect(parseNvidiaSmi('')).toEqual([]);
   });
@@ -160,5 +160,47 @@ describe('windows update history filter', async () => {
     expect(isWindowsHistoryEntry('Security Intelligence Update for Microsoft Defender Antivirus - KB2267602')).toBe(true);
     expect(isWindowsHistoryEntry('2026-11 Cumulative Update for Windows 11 (KB5050000)')).toBe(true);
     expect(isWindowsHistoryEntry('9NRZT3Q9R3DL-Microsoft.WindowsAppRuntime.2')).toBe(false);
+  });
+});
+
+describe('ASUS fan readings', async () => {
+  const { parseAsusFans } = await import('../electron/features/asus');
+  it('turns firmware values (hundreds of RPM) into fans', () => {
+    // Values read on an ASUS TUF F15: 44 and 41 -> 4400 / 4100 RPM, no middle fan.
+    expect(parseAsusFans([44, 41, 0])).toEqual([
+      { name: 'Processor fan', rpm: 4400 },
+      { name: 'Graphics fan', rpm: 4100 },
+    ]);
+    expect(parseAsusFans([0, 0, 0])).toEqual([
+      { name: 'Processor fan', rpm: 0 },
+      { name: 'Graphics fan', rpm: 0 },
+    ]);
+  });
+  it('drops failed or missing readings', () => {
+    expect(parseAsusFans(null)).toEqual([]);
+    expect(parseAsusFans([-1, 0xfffffffe, 0])).toEqual([]);
+    expect(parseAsusFans([44])).toEqual([]);
+  });
+});
+
+describe('laptop controls allow-list', async () => {
+  const { setChargeLimit, setPerformanceMode, setKeyboardLight } = await import('../electron/features/asus');
+  const { setRefreshRate } = await import('../electron/features/display');
+  it('refuses values outside the allow-list before touching the firmware', async () => {
+    await expect(setChargeLimit(70)).rejects.toThrow('Unsupported charge limit');
+    await expect(setChargeLimit(0)).rejects.toThrow();
+    await expect(setPerformanceMode('overclock' as never)).rejects.toThrow('Unknown performance mode');
+    await expect(setKeyboardLight(9)).rejects.toThrow('Unsupported brightness');
+    await expect(setRefreshRate(5000)).rejects.toThrow('Unsupported refresh rate');
+  });
+});
+
+describe('fast file listing', async () => {
+  const { parseFoundFiles } = await import('../electron/lib/fastsize');
+  it('reads size, Windows file time and path lines', () => {
+    // 133000000000000000 FILETIME = 2022-06-15T...; paths may contain spaces.
+    expect(parseFoundFiles('2097152\t116444736000000000\tC:\\Users\\me\\a b.iso\r\n')).toEqual([{ path: 'C:\\Users\\me\\a b.iso', bytes: 2097152, modified: 0 }]);
+    expect(parseFoundFiles('')).toEqual([]);
+    expect(parseFoundFiles('garbage line\n')).toEqual([]);
   });
 });

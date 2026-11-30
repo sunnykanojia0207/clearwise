@@ -19,7 +19,7 @@ function dataLine(data: unknown): string {
   return `$Data=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64}'))|ConvertFrom-Json;`;
 }
 
-export async function runPS(script: string, data?: unknown, timeoutMs = 120_000): Promise<string> {
+export async function runPS(script: string, data?: unknown, timeoutMs = 120_000, signal?: AbortSignal): Promise<string> {
   const full = PRELUDE + dataLine(data) + script;
   const encoded = Buffer.from(full, 'utf16le').toString('base64');
   // Windows caps a command line at ~32k characters; big inputs go through a temp script file.
@@ -28,20 +28,21 @@ export async function runPS(script: string, data?: unknown, timeoutMs = 120_000)
     const file = path.join(dir, 'run.ps1');
     await fs.writeFile(file, '﻿' + full, 'utf8');
     try {
-      return await execPS(['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file], timeoutMs);
+      return await execPS(['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file], timeoutMs, signal);
     } finally {
       await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
     }
   }
-  return execPS(['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], timeoutMs);
+  return execPS(['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], timeoutMs, signal);
 }
 
-function execPS(args: string[], timeoutMs: number): Promise<string> {
+/** `signal` stops the PowerShell process (e.g. the user pressed Stop). */
+function execPS(args: string[], timeoutMs: number, signal?: AbortSignal): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile(
       'powershell.exe',
       args,
-      { windowsHide: true, timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 },
+      { windowsHide: true, timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, signal },
       (err, stdout, stderr) => {
         if (err) reject(new Error((stderr || err.message).trim().split('\n')[0]));
         else resolve(stdout);

@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Command } from 'cmdk';
+import { AnimatePresence, motion } from 'motion/react';
+import { SPRING_POP } from './Overlays';
 import { Search } from './icons';
 import { useStore } from '../lib/store';
 import type { PageId } from './Shell';
@@ -43,72 +46,67 @@ const ENTRIES: { label: string; hint: string; page: PageId; keys: string; action
 export function CommandPalette({ open, onClose, go }: { open: boolean; onClose: () => void; go: (p: PageId, action?: string) => void }) {
   const { advanced } = useStore();
   const [q, setQ] = useState('');
-  const [index, setIndex] = useState(0);
-  const input = useRef<HTMLInputElement>(null);
-
-  const results = useMemo(() => {
-    const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
-    const pool = ENTRIES.filter((e) => advanced || !e.advanced);
-    if (!terms.length) return pool.slice(0, 8);
-    return pool
-      .map((e) => {
-        const hay = `${e.label} ${e.hint} ${e.keys}`.toLowerCase();
-        const score = terms.reduce((a, t) => a + (e.label.toLowerCase().includes(t) ? 3 : hay.includes(t) ? 1 : -100), 0);
-        return { e, score };
-      })
-      .filter((r) => r.score > 0)
-      .sort((a, b) => b.score - a.score)
-      .map((r) => r.e)
-      .slice(0, 9);
-  }, [q, advanced]);
-
   useEffect(() => {
-    if (open) {
-      setQ('');
-      setIndex(0);
-      setTimeout(() => input.current?.focus(), 10);
-    }
+    if (open) setQ('');
   }, [open]);
-  useEffect(() => setIndex(0), [q]);
 
-  if (!open) return null;
-  const pick = (i: number) => {
-    const r = results[i];
-    if (!r) return;
+  const pool = ENTRIES.filter((e) => advanced || !e.advanced);
+  // Group by destination page, in the order pages first appear.
+  const groups = [...new Set(pool.map((e) => e.hint))].map((hint) => ({ hint, items: pool.filter((e) => e.hint === hint) }));
+  const pick = (e: (typeof ENTRIES)[number]) => {
     onClose();
-    go(r.page, r.action);
+    go(e.page, e.action);
   };
 
   return (
-    <div className="backdrop palette-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="palette" role="dialog" aria-modal="true" aria-label="Search Clearwise">
-        <div className="palette-input">
-          <Search size={17} aria-hidden />
-          <input
-            ref={input}
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="What do you want to do? Try “battery”, “slow”, “uninstall”"
-            aria-label="Search"
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') onClose();
-              else if (e.key === 'ArrowDown') { e.preventDefault(); setIndex((i) => Math.min(results.length - 1, i + 1)); }
-              else if (e.key === 'ArrowUp') { e.preventDefault(); setIndex((i) => Math.max(0, i - 1)); }
-              else if (e.key === 'Enter') pick(index);
-            }}
-          />
-          <kbd>Esc</kbd>
-        </div>
-        <ul className="palette-list" role="listbox">
-          {results.length === 0 && <li className="palette-empty">No matches. Try different words.</li>}
-          {results.map((r, i) => (
-            <li key={r.label} role="option" aria-selected={i === index} className={i === index ? 'active' : ''} onMouseEnter={() => setIndex(i)} onMouseDown={() => pick(i)}>
-              <span>{r.label}</span>
-              <span className="c-3 t-callout">{r.hint}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </div>
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          key="palette"
+          className="backdrop palette-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16 }}
+          onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+        >
+          <motion.div
+            className="palette"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Search Clearwise"
+            initial={{ opacity: 0, scale: 0.96, y: -8 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.98, y: -4, transition: { duration: 0.12 } }}
+            transition={SPRING_POP}
+          >
+            <Command label="Search Clearwise" loop onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+              <div className="palette-input">
+                <Search size={17} aria-hidden />
+                <Command.Input autoFocus value={q} onValueChange={setQ} placeholder="What do you want to do? Try “battery”, “slow”, “uninstall”" />
+                <kbd>Esc</kbd>
+              </div>
+              <Command.List className="palette-list">
+                <Command.Empty className="palette-empty">No matches. Try different words.</Command.Empty>
+                {groups.map((g) => (
+                  <Command.Group key={g.hint} heading={g.hint}>
+                    {g.items.map((e) => (
+                      <Command.Item key={e.label} value={e.label} keywords={[e.hint, ...e.keys.split(' ')]} onSelect={() => pick(e)}>
+                        <span>{e.label}</span>
+                        {e.action && <span className="c-3 t-callout">Runs now</span>}
+                      </Command.Item>
+                    ))}
+                  </Command.Group>
+                ))}
+              </Command.List>
+              <div className="palette-foot">
+                <span><kbd>↑</kbd> <kbd>↓</kbd> to move</span>
+                <span><kbd>Enter</kbd> to open</span>
+              </div>
+            </Command>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

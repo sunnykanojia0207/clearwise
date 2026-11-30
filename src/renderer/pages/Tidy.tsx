@@ -4,7 +4,7 @@ import { api } from '../lib/api';
 import { errorText, useProgress } from '../lib/hooks';
 import { useStore } from '../lib/store';
 import { PageShell } from '../components/Shell';
-import { Badge, Button, Checkbox, Empty, Group, Progress, Row, Segmented } from '../components/ui';
+import { Badge, Button, Checkbox, Elapsed, Empty, Group, Progress, Row, Segmented } from '../components/ui';
 import { formatBytes, plural, timeAgo } from '../../shared/format';
 import type { BrokenShortcut, DuplicateGroup, EmptyFolder } from '../../shared/types';
 
@@ -180,7 +180,7 @@ export function TidyPage() {
         {phase === 'scanning' && (
           <div className="row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
             <Progress value={progress?.fraction} label="Searching" />
-            <div className="t-callout c-2 truncate">{progress?.message ?? 'Starting…'}</div>
+            <div className="t-callout c-2" style={{ display: 'flex', gap: 12 }}><span className="truncate" style={{ flex: 1 }}>{progress?.message ?? 'Starting…'}</span><Elapsed /></div>
           </div>
         )}
         {error && (
