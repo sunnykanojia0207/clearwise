@@ -83,6 +83,8 @@ const known = new Map<string, RawEntry>();
 
 export async function listStartup(getIcon: (exe: string) => Promise<string | null>): Promise<StartupItem[]> {
   const rows = await runPSJson<RawEntry>(LIST_SCRIPT, undefined, 60_000);
+  // Fetch every icon in parallel first; the loop below then reads them from the cache.
+  await Promise.all([...new Set(rows.map((r) => r.exe).filter((x): x is string => !!x))].map((p) => getIcon(p).catch(() => null)));
   known.clear();
   const items: StartupItem[] = [];
   for (const r of rows) {

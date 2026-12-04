@@ -82,6 +82,8 @@ const known = new Map<string, { kind: 'desktop'; raw: RawDesktop } | { kind: 'st
 
 export async function listApps(getIcon: (p: string) => Promise<string | null>): Promise<InstalledApp[]> {
   const [desktop, store] = await Promise.all([runPSJson<RawDesktop>(DESKTOP, undefined, 60_000), runPSJson<RawStore>(STORE, undefined, 60_000).catch(() => [])]);
+  // Fetch every icon in parallel first; the row loop below then reads them from the cache.
+  await Promise.all([...new Set(desktop.map((r) => iconPath(r.DisplayIcon)).filter((x): x is string => !!x))].map((p) => getIcon(p).catch(() => null)));
   known.clear();
   const seen = new Set<string>();
   const out: InstalledApp[] = [];

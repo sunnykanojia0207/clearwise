@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Circuitry, Activity, AppWindow, RefreshCw, SlidersHorizontal, Search, Code2, Cpu, Gauge, Layers, ShieldCheck, Monitor, HardDrive, LayoutGrid, Power, Sparkles, Wifi, type IconType } from './icons';
+import { RotateCcw, Circuitry, Activity, AppWindow, RefreshCw, SlidersHorizontal, Search, Code2, Cpu, Gauge, Layers, ShieldCheck, Monitor, HardDrive, LayoutGrid, Power, Sparkles, Wifi, type IconType } from './icons';
 import { formatBytes } from '../../shared/format';
 import { useStore } from '../lib/store';
 import { Switch } from './ui';
 import { Logo } from './Logo';
 
-export type PageId = 'updates' | 'settings' | 'hardware' | 'storage' | 'gpu' | 'overview' | 'junk' | 'developer' | 'large' | 'tidy' | 'apps' | 'activity' | 'startup' | 'network' | 'performance' | 'privacy';
+export type PageId = 'recover' | 'updates' | 'settings' | 'hardware' | 'storage' | 'gpu' | 'overview' | 'junk' | 'developer' | 'large' | 'tidy' | 'apps' | 'activity' | 'startup' | 'network' | 'performance' | 'privacy';
 
 export const NAV: { section: string; items: { id: PageId; label: string; icon: IconType; tone: string; advanced?: boolean }[] }[] = [
   { section: '', items: [{ id: 'overview', label: 'Home', icon: LayoutGrid, tone: 'gray' }] },
@@ -38,6 +38,7 @@ export const NAV: { section: string; items: { id: PageId; label: string; icon: I
   {
     section: 'Protect',
     items: [
+      { id: 'recover', label: 'Recover files', icon: RotateCcw, tone: 'gray' },
       { id: 'privacy', label: 'Privacy', icon: ShieldCheck, tone: 'gray' },
       { id: 'settings', label: 'Settings', icon: SlidersHorizontal, tone: 'gray' },
     ],

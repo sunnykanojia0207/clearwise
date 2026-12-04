@@ -35,7 +35,7 @@ Get the latest version from the [Releases page](https://github.com/sunnykanojia0
 | `Clearwise-<version>-portable.exe` | Runs without installing |
 | `SHA256SUMS.txt` | Checksums to verify the downloads |
 
-Requires Windows 10 (1809 or later) or Windows 11, 64-bit. The app is not code-signed yet, so Windows SmartScreen may ask you to confirm the first time (*More info*, then *Run anyway*).
+Requires Windows 10 (1809 or later) or Windows 11, 64-bit. The installer version opens in about a second; the portable version unpacks itself on each launch, which takes several seconds. The app is not code-signed yet, so Windows SmartScreen may ask you to confirm the first time (*More info*, then *Run anyway*).
 
 ## Features
 
@@ -68,6 +68,7 @@ One scan covers junk files, free space, memory, startup apps, power settings, in
 - **Every component**: memory sticks per slot, drives with health and wear, displays, motherboard and BIOS, network, audio, camera, Bluetooth and USB
 
 ### Protect and everyday helpers
+- **Recover files**: restore from the Recycle Bin, or recover permanently deleted files with one full scan that combines the file table (real names and folders), Windows restore points (intact earlier copies) and a deep signature scan of free space (works after a format and on USB drives and memory cards). Results stream in by category with an honest recovery chance, and files are recovered to another drive
 - **Privacy**: Windows' own switches for ads, suggestions, tracking and diagnostic data, plus a browser check for unwanted extensions and notification spam
 - **Tray and alerts** for a full drive, overheating or full memory; **cleanup history**; a shareable **PC report**; **search** with Ctrl+K
 

@@ -1,7 +1,7 @@
 import { app } from 'electron';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { runPS, runPSJson } from '../lib/ps';
+import { runCmd, runPS, runPSJson } from '../lib/ps';
 import type { ActionResult, SafetyCheck } from '../../src/shared/types';
 
 // ------------------------------------------------------- Internet safety
@@ -74,8 +74,9 @@ function launchCommand(): { exe: string; args: string } {
 }
 
 export async function autoCleanEnabled(): Promise<boolean> {
-  const out = await runPS(`[string][bool](Get-ScheduledTask -TaskName $Data.name -ErrorAction SilentlyContinue)`, { name: TASK });
-  return out.trim().toLowerCase() === 'true';
+  // schtasks answers in ~0.1 s; Get-ScheduledTask loads a whole module (~2.5 s).
+  const r = await runCmd('schtasks.exe', ['/Query', '/TN', TASK], 15_000);
+  return r.code === 0;
 }
 
 export async function setAutoClean(on: boolean): Promise<ActionResult> {

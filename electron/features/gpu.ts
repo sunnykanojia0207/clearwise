@@ -147,6 +147,8 @@ export async function gpuSnapshot(getIcon: (p: string) => Promise<string | null>
   });
 
   // Group apps by executable; keep the GPU each one uses most.
+  // Fetch every icon in parallel first; the loop below then reads them from the cache.
+  await Promise.all([...new Set([...arr(raw.apps).map((a) => a.path), ...prefs.keys()].filter((x): x is string => !!x))].map((p) => getIcon(p).catch(() => null)));
   const byExe = new Map<string, GpuApp>();
   for (const a of arr(raw.apps)) {
     const key = (a.path || a.name).toLowerCase();

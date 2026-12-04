@@ -95,6 +95,23 @@ export async function runTour(win: BrowserWindow, dir: string) {
         await shot(`act-${label.toLowerCase().replace(/\W+/g, '-')}`);
         continue;
       }
+      if (page.startsWith('Wait ')) {
+        // "Wait 60": idle like a person reading Home, letting background warm-up run.
+        await sleep(Number(page.slice(5)) * 1000);
+        continue;
+      }
+      if (page === 'Timing') {
+        // Times each read-only data call a page makes on first open, one after another.
+        const calls = ['system.stats()', 'startup.list()', 'network.status()', 'network.safetyCheck()', 'apps.list()', 'privacy.list()', 'system.health(false)', 'system.powerPlans()', 'system.hibernation()', 'system.visualEffects()', 'system.autoClean()', 'system.recycleBinSize()', 'gpu.snapshot()', 'hardware.inventory()', 'hardware.sensors()', 'hardware.laptopStatus()', 'storage.overview()', 'browsers.report()', 'updates.history()', 'system.activity()', 'system.activity()', 'system.processes()', 'junk.list()'];
+        let total = 0;
+        for (const c of calls) {
+          const ms = await js(`(async () => { const t = performance.now(); try { await window.clearwise.${c}; } catch (e) { return -1; } return Math.round(performance.now() - t); })()`);
+          problems.push(`[timing] ${c.padEnd(26)} ${ms} ms`);
+          if (ms > 0) total += ms;
+        }
+        problems.push(`[timing] TOTAL ${total} ms`);
+        continue;
+      }
       if (page === 'Sensors') {
         // Calls the live-sensor API directly and logs the result or the error.
         const r = await js(`window.clearwise.hardware.sensors().then((r) => 'OK ' + JSON.stringify(r).slice(-500), (e) => 'ERR ' + String(e && e.message || e))`);

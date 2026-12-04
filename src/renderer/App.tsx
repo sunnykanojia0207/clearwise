@@ -20,6 +20,7 @@ import { StoragePage } from './pages/Storage';
 import { HardwarePage } from './pages/Hardware';
 import { UpdatesPage } from './pages/Updates';
 import { SettingsPage } from './pages/Settings';
+import { RecoverPage } from './pages/Recover';
 import { CommandPalette } from './components/CommandPalette';
 import { NetworkPage } from './pages/Network';
 import { PerformancePage } from './pages/Performance';
@@ -79,6 +80,7 @@ function renderPage(id: PageId, go: (p: PageId) => void): ReactNode {
     case 'storage': return <StoragePage />;
     case 'updates': return <UpdatesPage />;
     case 'settings': return <SettingsPage />;
+    case 'recover': return <RecoverPage />;
     case 'hardware': return <HardwarePage />;
     case 'junk': return <JunkPage />;
     case 'developer': return <DeveloperPage />;

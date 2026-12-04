@@ -37,6 +37,8 @@ const ENTRIES: { label: string; hint: string; page: PageId; keys: string; action
   { label: 'Create a restore point', hint: 'Speed & health', page: 'performance', keys: 'restore point backup undo' },
   { label: 'Windows Update is stuck', hint: 'Speed & health', page: 'performance', keys: 'update stuck failing error repair' },
   { label: 'Boot time and health', hint: 'Speed & health', page: 'performance', keys: 'boot time reliability health antivirus defender' },
+  { label: 'Recover deleted files', hint: 'Recover files', page: 'recover', keys: 'recover restore undelete deleted lost files recycle bin photos undo' },
+  { label: 'Restore from the Recycle Bin', hint: 'Recover files', page: 'recover', keys: 'recycle bin restore trash' },
   { label: 'Privacy and ads', hint: 'Privacy', page: 'privacy', keys: 'privacy ads tracking telemetry bing recall' },
   { label: 'Browser pop-ups and extensions', hint: 'Privacy', page: 'privacy', keys: 'browser notifications popup virus extension chrome edge hijack' },
   { label: 'Settings', hint: 'Settings', page: 'settings', keys: 'settings theme dark light tray alerts start with windows history' },

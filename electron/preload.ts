@@ -71,6 +71,14 @@ const api: ClearwiseApi = {
     turnOffProxy: () => call('net:proxyOff'),
     speedTest: () => call('net:speed'),
   },
+  recovery: {
+    recycleBin: () => call('rec:recycle'),
+    restore: (ids) => call('rec:restore', ids),
+    scan: (drive, mode, options) => call('rec:scan', drive, mode, options),
+    live: (have) => call('rec:live', have),
+    stop: () => call('rec:stop'),
+    recover: (ids, dest) => call('rec:recover', ids, dest),
+  },
   hardware: {
     inventory: () => call('hw:inventory'),
     sensors: () => call('hw:sensors'),

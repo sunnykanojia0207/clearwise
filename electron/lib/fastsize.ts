@@ -98,7 +98,7 @@ export interface FoundFile {
 export async function fastFindLarge(root: string, minBytes: number, skip: string[], max: number, signal?: AbortSignal): Promise<FoundFile[]> {
   const out = await runPS(
     `${TYPE}
-[Console]::Out.Write([Clearwise.FastSize]::FindLargeText([string]$Data.root, [long]$Data.min, [string[]]@($Data.skip), [int]$Data.max))`,
+[Clearwise.FastSize]::FindLargeText([string]$Data.root, [long]$Data.min, [string[]]@($Data.skip), [int]$Data.max)`,
     { root, min: minBytes, skip, max },
     30 * 60_000,
     signal,

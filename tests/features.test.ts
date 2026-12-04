@@ -219,3 +219,43 @@ describe('processor power and throttling', async () => {
     expect(parseThrottle(null, null, 0)).toMatchObject({ limited: false });
   });
 });
+
+describe('file recovery', async () => {
+  const { parseRecycleIndex, categoryOf } = await import('../electron/features/recovery');
+  it('reads Recycle Bin $I index files (version 2)', () => {
+    const p = 'C:\\Users\\me\\Pictures\\trip.jpg';
+    const buf = Buffer.alloc(28 + (p.length + 1) * 2);
+    buf.writeBigInt64LE(2n, 0);
+    buf.writeBigInt64LE(123456n, 8);
+    buf.writeBigInt64LE(116444736000000000n + 10000n * 1700000000000n, 16);
+    buf.writeUInt32LE(p.length + 1, 24);
+    buf.write(p, 28, 'utf16le');
+    expect(parseRecycleIndex(buf)).toEqual({ original: p, size: 123456, deleted: 1700000000000 });
+    expect(parseRecycleIndex(Buffer.alloc(4))).toBeNull();
+  });
+  it('sorts files into categories', () => {
+    expect(categoryOf('IMG_0001.HEIC')).toBe('pictures');
+    expect(categoryOf('clip.mp4')).toBe('videos');
+    expect(categoryOf('Report final.docx')).toBe('documents');
+    expect(categoryOf('song.flac')).toBe('music');
+    expect(categoryOf('backup.7z')).toBe('archives');
+    expect(categoryOf('setup.exe')).toBe('other');
+  });
+});
+
+describe('recovery scan filters', async () => {
+  const { scanFilterData } = await import('../electron/features/recovery');
+  it('turns chosen types, extensions and dates into engine filters', () => {
+    const d = scanFilterData({ categories: ['pictures'], extensions: ['PSD', '*.dwg', 'bad ext!'], since: 1000, until: null, name: '  invoice ' });
+    expect(d.exts.split(',')).toEqual(expect.arrayContaining(['jpg', 'png', 'heic', 'psd', 'dwg']));
+    expect(d.exts.split(',')).not.toContain('bad ext!');
+    expect(d.cats).toBe('0');
+    expect(d.sinceMs).toBe(1000);
+    expect(d.untilMs).toBe(0);
+    expect(d.name).toBe('invoice');
+  });
+  it('means everything when nothing is chosen, and skips carving for extra extensions only', () => {
+    expect(scanFilterData({ categories: [], extensions: [], since: null, until: null, name: '' })).toEqual({ exts: '', cats: '', sinceMs: 0, untilMs: 0, name: '' });
+    expect(scanFilterData({ categories: [], extensions: ['dwg'], since: null, until: null, name: '' }).cats).toBe('-1');
+  });
+});

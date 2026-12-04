@@ -2,6 +2,26 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **Recover files**: get back deleted files, by category (Pictures, Videos, Documents, Music, Archives, Other) with search and sorting.
+  - *Recycle Bin*: everything in the Recycle Bin on every drive, read straight from its index files; *Restore* puts items back where they were deleted from (a same-name file gets "(restored)" added). No administrator rights.
+  - *Deleted permanently*: one **full scan** combines the three methods dedicated recovery tools use, behind a single administrator prompt, with results appearing live and a Stop button that keeps what was found:
+    1. **File table** (NTFS master file table): recently deleted files with their real names and original folders, plus an honest chance for each (good, partly overwritten, overwritten) from the drive's free-space map.
+    2. **Restore points** (Volume Shadow Copies): intact earlier copies of files that are gone now, with the date of the copy.
+    3. **Deep signature scan** (file carving, as in PhotoRec and Windows File Recovery's signature mode): reads the drive's free space for JPEG, PNG, GIF, BMP, WebP, HEIC/AVIF, PDF, Word/Excel/PowerPoint, ZIP, 7z, MP4/MOV/3GP/M4A, MKV/WebM, AVI, WAV and MP3, working out each file's exact length from its own structure. Finds files whose table entry is gone, after a quick format, and on FAT/exFAT USB drives and memory cards. Photos are dated and named from their camera date.
+  - **Search filters before scanning**, so a scan looks only for what you need: file types (Pictures, Videos, Documents, Music, Archives, plus extra extensions such as psd or dwg), when the file was deleted or changed (last 24 hours, 7 days, 30 days, a year, or a custom range) and part of the name. Filters run inside the scan engines; the signature scan uses photos' camera dates and shows files without a date as "date unknown".
+  - **Honest recovery chance**: every file found in the file table is checked by reading its first bytes. Blank data is marked *Erased by drive* (SSDs wipe deleted data with TRIM) and a known type with the wrong header is marked *Overwritten*, so only files that can really come back are offered. Drive cards show SSD or Hard disk, with a warning before scanning an SSD.
+  - A quick scan (file table only) is available for speed. Results can be filtered by type and by how they were found. Recovery copies files to a folder on a different drive (kept apart by method); the scanned drive is only ever read. SSDs are flagged, since TRIM erases deleted data.
+  - Signature carving and recovery are tested against a disk image with real files at known offsets: every file is found with its exact size and recovered byte-for-byte.
+
+### Changed
+- **Pages open much faster.** PowerShell work now runs in two long-lived background processes instead of a new process per request (each start cost 0.5-1 s), and helper code stays compiled between calls. Slow page data (Startup apps, Internet, Apps, Speed & health, Graphics, Privacy, Storage and more) is fetched quietly in the background after launch, so most pages open with their data ready. Measured on a test PC: first-open data times went from 3-64 s to near-instant after a minute in the app.
+- Internet status reads adapters through .NET instead of WMI (13 s to 0.5 s); the weekly-clean check uses schtasks (2.5 s to 0.1 s); What's running reuses its previous CPU sample (about 4 s to under 1 s per refresh).
+- Program icons load in parallel and are saved between launches.
+- The app package is far smaller: build-only libraries are no longer shipped (app code 41.6 MB to 1.8 MB) and only English Chromium resources are included (48 MB less for the portable version to unpack). The portable version shows a splash screen while it unpacks.
+
 ## [1.3.1] - 2026-11-30
 
 ### Changed

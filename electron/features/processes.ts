@@ -98,11 +98,21 @@ interface RawSnapshot {
 const SCRIPT = String.raw`
 $cores = [Environment]::ProcessorCount
 $q = 'Win32_PerfRawData_PerfProc_Process'
-$s1 = @{}; foreach ($p in Get-CimInstance $q -Property IDProcess,PercentProcessorTime,Timestamp_Sys100NS,IODataBytesPersec) { $s1[[int]$p.IDProcess] = $p }
-$d1 = Get-CimInstance Win32_PerfRawData_PerfDisk_PhysicalDisk -Filter "Name='_Total'" -Property PercentIdleTime,Timestamp_Sys100NS
-Start-Sleep -Milliseconds 800
+# In the long-lived PowerShell worker, the previous refresh's sample (kept in
+# $global:CwPrev, under 15 s old) is the baseline, so only the first refresh
+# has to wait between two samples.
+$prev = $global:CwPrev
+if ($prev -and ((Get-Date) - $prev.at).TotalSeconds -lt 15) {
+  $s1 = $prev.s; $d1 = $prev.d
+} else {
+  $s1 = @{}; foreach ($p in Get-CimInstance $q -Property IDProcess,PercentProcessorTime,Timestamp_Sys100NS,IODataBytesPersec) { $s1[[int]$p.IDProcess] = $p }
+  $d1 = Get-CimInstance Win32_PerfRawData_PerfDisk_PhysicalDisk -Filter "Name='_Total'" -Property PercentIdleTime,Timestamp_Sys100NS
+  Start-Sleep -Milliseconds 800
+}
 $s2 = Get-CimInstance $q -Property Name,IDProcess,PercentProcessorTime,Timestamp_Sys100NS,WorkingSetPrivate,ThreadCount,IODataBytesPersec,Frequency_Sys100NS
 $d2 = Get-CimInstance Win32_PerfRawData_PerfDisk_PhysicalDisk -Filter "Name='_Total'" -Property PercentIdleTime,Timestamp_Sys100NS
+$next = @{}; foreach ($p in $s2) { $next[[int]$p.IDProcess] = $p }
+$global:CwPrev = @{ at = Get-Date; s = $next; d = $d2 }
 $diskBusy = 0; if ($d1 -and $d2) { $dt = [double]($d2.Timestamp_Sys100NS - $d1.Timestamp_Sys100NS); if ($dt -gt 0) { $diskBusy = [math]::Max(0, [math]::Min(100, 100 - ([double]($d2.PercentIdleTime - $d1.PercentIdleTime) / $dt * 100))) } }
 $wp = @{}; foreach ($p in Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,ExecutablePath,CreationDate,Name) { $wp[[int]$p.ProcessId] = $p }
 $procs = foreach ($p in $s2) {
@@ -137,6 +147,8 @@ export async function activitySnapshot(getIcon: (path: string) => Promise<string
   const raw = JSON.parse((await runPS(SCRIPT, { known: [...versionCache.keys()] }, 60_000)).trim()) as RawSnapshot;
   for (const v of raw.vinfo ?? []) versionCache.set(v.path, { description: v.description.trim(), company: v.company.trim() });
 
+  // Fetch every icon in parallel first; the loop below then reads them from the cache.
+  await Promise.all([...new Set((raw.procs ?? []).map((p) => p.path).filter((x): x is string => !!x))].map((p) => getIcon(p).catch(() => null)));
   const selfExe = process.execPath.toLowerCase();
   const seen = new Map<number, { name: string; started: number | null; critical: boolean }>();
   const processes: ProcessInfo[] = [];

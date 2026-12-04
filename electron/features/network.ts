@@ -59,15 +59,22 @@ export async function networkStatus(): Promise<NetworkStatus> {
     gateway: string;
     dns: string[];
   }>(String.raw`
-    $c = Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -ne $null -and $_.NetAdapter.Status -eq 'Up' } | Select-Object -First 1
-    if ($c) {
-      $a = Get-NetAdapter -InterfaceIndex $c.InterfaceIndex
+    # .NET's network API answers in milliseconds; Get-NetIPConfiguration (WMI) took seconds.
+    $ni = [System.Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces() | Where-Object {
+      $_.OperationalStatus -eq 'Up' -and $_.NetworkInterfaceType -ne 'Loopback' -and
+      @($_.GetIPProperties().GatewayAddresses | Where-Object { $_.Address.AddressFamily -eq 'InterNetwork' -and $_.Address.ToString() -ne '0.0.0.0' }).Count -gt 0
+    } | Select-Object -First 1
+    if ($ni) {
+      $ip = $ni.GetIPProperties()
+      $bps = [double]$ni.Speed
+      $speed = if ($bps -ge 1e9) { '{0:0.#} Gbps' -f ($bps / 1e9) } elseif ($bps -gt 0) { '{0:0} Mbps' -f ($bps / 1e6) } else { '' }
       [pscustomobject]@{
-        alias = $c.InterfaceAlias; index = $c.InterfaceIndex; description = $a.InterfaceDescription
-        media = [string]$a.PhysicalMediaType; speed = [string]$a.LinkSpeed
-        ipv4 = [string]($c.IPv4Address | Select-Object -First 1).IPAddress
-        gateway = [string]($c.IPv4DefaultGateway | Select-Object -First 1).NextHop
-        dns = @((Get-DnsClientServerAddress -InterfaceIndex $c.InterfaceIndex -AddressFamily IPv4).ServerAddresses)
+        alias = $ni.Name; index = [int]$ip.GetIPv4Properties().Index; description = $ni.Description
+        media = $(if ($ni.NetworkInterfaceType -eq 'Wireless80211') { 'Native 802.11' } else { [string]$ni.NetworkInterfaceType })
+        speed = $speed
+        ipv4 = [string](@($ip.UnicastAddresses | Where-Object { $_.Address.AddressFamily -eq 'InterNetwork' })[0].Address)
+        gateway = [string](@($ip.GatewayAddresses | Where-Object { $_.Address.AddressFamily -eq 'InterNetwork' })[0].Address)
+        dns = @($ip.DnsAddresses | Where-Object { $_.AddressFamily -eq 'InterNetwork' } | ForEach-Object { $_.ToString() })
       }
     }`);
 

@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, powerMonitor, screen, shell, type IpcMainInvokeEvent } from 'electron';
 import { CHARGE_LIMITS, KEYBOARD_LEVELS, PERF_MODES, laptopSupport, setChargeLimit, setKeyboardLight, setPerformanceMode, type PerfMode } from './features/asus';
 import { displayRates, setRefreshRate } from './features/display';
+import { fullScan, listRecycleBin, liveResults, recoverDeleted, restoreFromRecycleBin, stopScan } from './features/recovery';
 import path from 'node:path';
 import os from 'node:os';
 import { promises as fs } from 'node:fs';
@@ -27,8 +28,8 @@ import { addHistory, clearHistory, getSettings, readBoundsSync, readHistory, sav
 import { setStartWithWindows, setTray, startedHidden, startMonitor, startsWithWindows, trayActive } from './features/tray';
 import { installUpdates, pendingUpdates, updateHistory } from './features/winupdate';
 import { assertDeletable } from './lib/safety';
-import { deleteTree } from './lib/fsutil';
-import { isAdmin } from './lib/ps';
+import { deleteTree, createLimiter } from './lib/fsutil';
+import { isAdmin, warmPowerShell } from './lib/ps';
 import type { CleanSummary, DnsPresetId, MaintenanceTask, ProgressEvent } from '../src/shared/types';
 
 const DEV_URL = process.env.VITE_DEV_SERVER_URL;
@@ -212,12 +213,87 @@ async function deletePaths(groups: Map<string, string[]>, wanted: string[], task
 }
 
 const iconCache = new Map<string, string | null>();
+/**
+ * Program icons as data URLs. Lookups run 8 at a time, a lookup already in
+ * progress is shared, and results are saved to disk so later launches show
+ * icons instantly instead of asking Windows for each one again.
+ */
+const iconLimit = createLimiter(8);
+const iconPending = new Map<string, Promise<string | null>>();
+let iconsLoaded: Promise<void> | null = null;
+let iconSaveTimer: NodeJS.Timeout | undefined;
+const iconFile = () => path.join(app.getPath('userData'), 'icon-cache.json');
+function loadIcons() {
+  iconsLoaded ??= fs
+    .readFile(iconFile(), 'utf8')
+    .then((t) => {
+      for (const [k, v] of Object.entries(JSON.parse(t) as Record<string, string | null>)) if (!iconCache.has(k)) iconCache.set(k, v);
+    })
+    .catch(() => undefined);
+  return iconsLoaded;
+}
+function saveIconsSoon() {
+  clearTimeout(iconSaveTimer);
+  iconSaveTimer = setTimeout(() => {
+    const obj = Object.fromEntries([...iconCache].slice(-1500));
+    void fs.writeFile(iconFile(), JSON.stringify(obj), 'utf8').catch(() => undefined);
+  }, 3000);
+}
 async function fileIcon(exe: string): Promise<string | null> {
+  await loadIcons();
   if (iconCache.has(exe)) return iconCache.get(exe)!;
-  const img = await app.getFileIcon(exe, { size: 'normal' }).catch(() => null);
-  const url = img && !img.isEmpty() ? img.toDataURL() : null;
-  iconCache.set(exe, url);
-  return url;
+  let p = iconPending.get(exe);
+  if (!p) {
+    p = iconLimit(async () => {
+      const img = await app.getFileIcon(exe, { size: 'normal' }).catch(() => null);
+      const url = img && !img.isEmpty() ? img.toDataURL() : null;
+      iconCache.set(exe, url);
+      iconPending.delete(exe);
+      saveIconsSoon();
+      return url;
+    });
+    iconPending.set(exe, p);
+  }
+  return p;
+}
+
+/* ------------------------------------------------------------ data warm-up */
+
+/**
+ * Slow page data is fetched quietly in the background after launch, one item
+ * at a time, so a page usually opens with its data ready. A warmed result is
+ * used once, and only if it is under 3 minutes old: every later refresh asks
+ * Windows again, so nothing stale is shown after the user changes something.
+ * A request that arrives while warm-up is still fetching shares that fetch.
+ */
+const WARM_MAX_AGE = 180_000;
+const warmed = new Map<string, { at: number; p: Promise<unknown> }>();
+const warmers: { key: string; run: () => Promise<unknown> }[] = [];
+function warmable<T>(key: string, fn: () => Promise<T>): () => Promise<T> {
+  warmers.push({
+    key,
+    run: () => {
+      if (warmed.has(key)) return warmed.get(key)!.p;
+      const p = fn();
+      warmed.set(key, { at: Date.now(), p });
+      p.catch(() => warmed.delete(key));
+      return p;
+    },
+  });
+  return () => {
+    const w = warmed.get(key);
+    if (w) {
+      warmed.delete(key);
+      if (Date.now() - w.at < WARM_MAX_AGE) return w.p as Promise<T>;
+    }
+    return fn();
+  };
+}
+/** Order: the pages people open most first; the heavy storage scan last. */
+async function warmUp() {
+  if (process.env.CLEARWISE_NO_WARM) return;
+  const order = [...warmers.filter((w) => w.key !== 'storage'), ...warmers.filter((w) => w.key === 'storage')];
+  for (const w of order) await w.run().catch(() => undefined);
 }
 
 function registerIpc() {
@@ -305,7 +381,7 @@ function registerIpc() {
   handle('history:list', () => readHistory());
   handle('history:clear', () => clearHistory());
   handle('wu:pending', () => pendingUpdates());
-  handle('wu:history', () => updateHistory());
+  handle('wu:history', warmable('wu:history', () => updateHistory()));
   handle('wu:install', (_e, v) => installUpdates(ids(v)));
   handle('wu:openSettings', () => shell.openExternal('ms-settings:windowsupdate'));
   handle('app:saveReport', async (_e, html, name) => {
@@ -318,12 +394,12 @@ function registerIpc() {
     return r.filePath;
   });
 
-  handle('startup:list', () => listStartup(fileIcon));
+  handle('startup:list', warmable('startup', () => listStartup(fileIcon)));
   handle('startup:set', (_e, id, enabled) => setStartupEnabled(str(id, 64), enabled === true));
 
   let lastStatus: Awaited<ReturnType<typeof net.networkStatus>> | null = null;
   const status = async () => (lastStatus = await net.networkStatus());
-  handle('net:status', () => status());
+  handle('net:status', warmable('net:status', () => status()));
   handle('net:ping', async () => net.pingTests((lastStatus ?? (await status())).gateway));
   handle('net:dns', async () => net.dnsBenchmark((lastStatus ?? (await status())).dnsServers));
   handle('net:setDns', async (_e, preset) => {
@@ -336,7 +412,7 @@ function registerIpc() {
   handle('net:repair', () => net.repairConnection());
   handle('net:resetStack', () => net.resetNetworkStack());
   handle('net:fixAutoTuning', () => net.fixAutoTuning());
-  handle('net:safety', () => safetyCheck());
+  handle('net:safety', warmable('net:safety', () => safetyCheck()));
   handle('net:wifiPower', async () => net.stopWifiPowerSaving((lastStatus ?? (await status())).interfaceAlias));
   handle('net:proxyOff', () => turnOffProxy());
   handle('net:speed', () => net.speedTest());
@@ -357,6 +433,24 @@ function registerIpc() {
       },
     ));
   setTimeout(() => void getInventory().catch(() => undefined), 8000);
+  // File recovery: the renderer sends IDs from the last listing, never paths to read.
+  handle('rec:recycle', () => listRecycleBin());
+  handle('rec:restore', (_e, v) => restoreFromRecycleBin(ids(v)));
+  handle('rec:scan', (_e, drive, mode, opts) => {
+    const o = (opts && typeof opts === 'object' ? opts : {}) as Record<string, unknown>;
+    const cats = Array.isArray(o.categories) ? o.categories.filter((c): c is 'pictures' | 'videos' | 'documents' | 'music' | 'archives' => ['pictures', 'videos', 'documents', 'music', 'archives'].includes(String(c))) : [];
+    const exts = Array.isArray(o.extensions) ? o.extensions.slice(0, 50).map((e) => str(e, 12)) : [];
+    const time = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
+    return fullScan(str(drive, 4), mode === 'quick' ? 'quick' : 'full', { categories: cats, extensions: exts, since: time(o.since), until: time(o.until), name: typeof o.name === 'string' ? o.name : '' }, emit);
+  });
+  handle('rec:live', (_e, have) => liveResults(Math.max(0, Number(have) || 0)));
+  handle('rec:stop', () => stopScan());
+  handle('rec:recover', async (_e, v, dest) => {
+    const folder = str(dest, 1024);
+    if (!path.win32.isAbsolute(folder)) throw new Error('Choose a folder to save the recovered files in.');
+    await fs.access(folder);
+    return recoverDeleted(ids(v), folder);
+  });
   handle('hw:inventory', () => getInventory());
   handle('hw:sensors', () => hardwareSensors(baseMhz));
   handle('hw:disks', () => diskSensors());
@@ -399,7 +493,7 @@ function registerIpc() {
     if (on) await applyBatteryRefresh();
     return { ok: true, message: on ? 'The screen will use its lowest refresh rate on battery.' : 'Automatic refresh rate is off.' };
   });
-  handle('gpu:snapshot', () => gpuSnapshot(fileIcon));
+  handle('gpu:snapshot', warmable('gpu', () => gpuSnapshot(fileIcon)));
   handle('gpu:pref', (_e, p, pref) => {
     const v = str(pref, 10);
     if (!['auto', 'saving', 'high'].includes(v)) throw new Error('Invalid preference');
@@ -416,7 +510,7 @@ function registerIpc() {
     if (url) void shell.openExternal(url);
   });
 
-  handle('apps:list', () => listApps(fileIcon));
+  handle('apps:list', warmable('apps', () => listApps(fileIcon)));
   handle('apps:uninstall', (_e, id) => uninstallApp(str(id, 64)));
   handle('apps:updates', () => listUpdates());
   handle('apps:update', (_e, id) => updateApp(str(id, 128)));
@@ -491,23 +585,27 @@ function registerIpc() {
   });
   handle('tidy:cancel', () => tidyScan?.abort());
 
-  handle('privacy:list', () => listPrivacy());
+  handle('privacy:list', warmable('privacy', () => listPrivacy()));
   handle('privacy:set', (_e, id, on) => setPrivacy(str(id, 40), on === true));
   handle('privacy:traces', (_e, k) => {
     const kind = str(k, 20);
     if (!['recent', 'run', 'clipboard'].includes(kind)) throw new Error('Unknown item');
     return clearTraces(kind as 'recent' | 'run' | 'clipboard');
   });
-  handle('sys:health', (_e, elevated) => health(elevated === true));
+  const healthWarm = warmable('health', () => health(false));
+  handle('sys:health', (_e, elevated) => (elevated === true ? health(true) : healthWarm()));
   handle('sys:gentleScans', () => gentleScans());
 
   let storageScan: AbortController | null = null;
   let oneDriveKnown: string[] = [];
-  handle('storage:overview', async () => {
-    const o = await storageOverview(emit);
-    oneDriveKnown = o.oneDrive.map((d) => d.folder);
-    return o;
-  });
+  handle(
+    'storage:overview',
+    warmable('storage', async () => {
+      const o = await storageOverview(emit);
+      oneDriveKnown = o.oneDrive.map((d) => d.folder);
+      return o;
+    }),
+  );
   handle('storage:system', () => systemStorage());
   handle('storage:appData', () => appDataSize());
   handle('storage:limitRestore', (_e, pct) => limitRestorePoints(Number(pct)));
@@ -543,7 +641,7 @@ function registerIpc() {
     return endProcesses(v as number[], selfPids());
   });
 
-  handle('browsers:report', () => browserReport());
+  handle('browsers:report', warmable('browsers', () => browserReport()));
   handle('browsers:open', (_e, id, page) => openBrowserPage(str(id, 20), page === 'notifications' ? 'notifications' : 'extensions'));
 
   handle('sys:stats', () => sys.systemStats());
@@ -562,10 +660,10 @@ function registerIpc() {
     const freed = await emptyRecycleBin();
     return { ok: true, message: freed > 0 ? `Recycle Bin emptied` : 'Recycle Bin was already empty' };
   });
-  handle('sys:hibernation', () => sys.hibernation());
-  handle('sys:visual', () => visualEffectsReduced());
+  handle('sys:hibernation', warmable('hibernation', () => sys.hibernation()));
+  handle('sys:visual', warmable('visual', () => visualEffectsReduced()));
   handle('sys:setVisual', (_e, v) => setVisualEffectsReduced(v === true));
-  handle('sys:autoClean', () => autoCleanEnabled());
+  handle('sys:autoClean', warmable('autoClean', () => autoCleanEnabled()));
   handle('sys:setAutoClean', (_e, v) => setAutoClean(v === true));
   const TASKS: MaintenanceTask[] = ['disk-cleanup', 'windows-update-reset', 'store-reset', 'print-queue', 'check-disk', 'search-rebuild', 'trim', 'component-cleanup', 'repair-system', 'restore-point', 'hibernate-off', 'hibernate-on'];
   handle('sys:maintenance', (_e, t) => {
@@ -601,6 +699,9 @@ app.whenReady().then(() => {
   }
   registerIpc();
   createWindow();
+  warmPowerShell();
+  // Let the window paint and settle first, then fetch slow page data in the background.
+  setTimeout(() => void warmUp(), 4000);
   void getSettings().then((s) => {
     nativeTheme.themeSource = s.theme;
     setTray(s.tray, trayHooks);

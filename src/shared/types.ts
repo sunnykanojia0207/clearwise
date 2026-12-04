@@ -49,7 +49,7 @@ export interface CleanSummary {
 }
 
 export interface ProgressEvent {
-  task: 'junk' | 'projects' | 'large' | 'clean' | 'tidy';
+  task: 'junk' | 'projects' | 'large' | 'clean' | 'tidy' | 'recover';
   scope?: 'main' | 'dev';
   message: string;
   /** 0..1 when known. */
@@ -509,6 +509,58 @@ export interface AppSettings {
 
 export type PerfMode = 'silent' | 'balanced' | 'turbo';
 
+export type RecoveryCategory = 'pictures' | 'videos' | 'documents' | 'music' | 'archives' | 'other';
+
+/** Something in the Recycle Bin. */
+export interface RecycledItem {
+  id: string;
+  name: string;
+  originalPath: string;
+  folder: string;
+  bytes: number;
+  deleted: number;
+  isFolder: boolean;
+  category: RecoveryCategory;
+}
+
+/** A deleted file found in a drive's file table by a deep scan. */
+export interface DeletedFile {
+  id: string;
+  name: string;
+  folder: string;
+  bytes: number;
+  modified: number;
+  /**
+   * good: its space is unused and the data looks right; partial: some reused; overwritten: reused
+   * or the data is something else now; erased: blank (SSDs wipe deleted data); unsupported:
+   * compressed or encrypted.
+   */
+  chance: 'good' | 'partial' | 'overwritten' | 'unsupported' | 'erased';
+  category: RecoveryCategory;
+  /** table: from the file table (real name); snapshot: from a restore point; carved: found by file signature. */
+  source: 'table' | 'snapshot' | 'carved';
+  /** When the restore point holding it was made (snapshot only). */
+  snapshot?: number;
+}
+
+/** What a deep scan looks for; empty lists and null dates mean everything. */
+export interface RecoveryScanOptions {
+  categories: Exclude<RecoveryCategory, 'other'>[];
+  extensions: string[];
+  since: number | null;
+  until: number | null;
+  name: string;
+}
+
+export interface DeepScanResult {
+  files: DeletedFile[];
+  cancelled?: boolean;
+  ssd: boolean;
+  ntfs: boolean;
+  snapshots: number;
+  stopped: boolean;
+}
+
 export interface LaptopStatus {
   /** Firmware controls this laptop offers (ASUS only for now). */
   support: { asus: boolean; perfMode: boolean; chargeLimit: boolean; keyboard: boolean };
@@ -616,6 +668,14 @@ export interface ClearwiseApi {
     stopWifiPowerSaving(): Promise<ActionResult>;
     turnOffProxy(): Promise<ActionResult>;
     speedTest(): Promise<SpeedResult>;
+  };
+  recovery: {
+    recycleBin(): Promise<RecycledItem[]>;
+    restore(ids: string[]): Promise<ActionResult & { restored: number; failed: number }>;
+    scan(drive: string, mode: 'full' | 'quick', options: RecoveryScanOptions): Promise<DeepScanResult>;
+    live(have: number): Promise<{ files: DeletedFile[]; phase: 'starting' | 'table' | 'snapshots' | 'carving' | 'done'; message: string; fraction: number | null; total: number }>;
+    stop(): Promise<void>;
+    recover(ids: string[], dest: string): Promise<ActionResult & { recovered: number; failed: number; cancelled?: boolean; folder?: string }>;
   };
   hardware: {
     inventory(): Promise<HardwareInventory>;
