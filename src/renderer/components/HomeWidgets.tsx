@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import NumberFlow from '@number-flow/react';
 import { BatteryCharging, ChevronRight, Fan, FileText, Gauge, HardDrive, History, Monitor, RefreshCw, Sparkles, Thermometer } from './icons';
 import { api } from '../lib/api';
-import { errorText, useAsync, useInterval } from '../lib/hooks';
+import { errorText, useAfterPaint, useAsync, useInterval } from '../lib/hooks';
 import { useStore } from '../lib/store';
 import { Button, Meter, Skel } from './ui';
 import type { PageId } from './Shell';
@@ -63,9 +63,9 @@ export function QuickActions({ go, onSaveReport, saving, onCleaned }: { go: (p: 
 /** Temperature + fans, battery and graphics tiles (refreshed every 5 s while Home is open). */
 export function useSensors(): HardwareSensors | null {
   const [s, setS] = useState<HardwareSensors | null>(null);
-  const load = () => api.hardware.sensors().then(setS, () => undefined);
-  useEffect(() => void load(), []);
-  useInterval(() => void load(), 5000);
+  // Sensors take a PowerShell round trip: start just after the first paint, then every 5 s.
+  const ready = useAfterPaint(500);
+  useInterval(() => void api.hardware.sensors().then(setS, () => undefined), ready ? 5000 : null);
   return s;
 }
 
@@ -173,7 +173,7 @@ export function DrivesCard({ go }: { go: (p: PageId) => void }) {
 
 export function TopMemoryCard({ go }: { go: (p: PageId) => void }) {
   const [rows, reload] = useAsync(() => api.system.processes(), []);
-  useInterval(() => void reload(), 10_000);
+  useInterval(() => void reload(), 10_000, false);
   const top = (rows.data ?? []).slice(0, 5);
   const max = Math.max(1, ...top.map((r) => r.memBytes));
   return (

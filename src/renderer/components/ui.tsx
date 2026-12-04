@@ -1,6 +1,4 @@
-import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type Ref } from 'react';
-
-import { motion } from 'motion/react';
+import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type Ref } from 'react';
 
 type BtnVariant = 'primary' | 'secondary' | 'plain' | 'destructive' | 'danger-text';
 
@@ -100,12 +98,18 @@ export function Meter({ value, label, fuller = 'bad' }: { value: number; label: 
 }
 
 export function Segmented<T extends string>({ options, value, onChange, label }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; label: string }) {
-  const id = useId();
+  // One thumb that glides to the selected option (CSS transform; measured after layout).
+  const ref = useRef<HTMLDivElement>(null);
+  const [thumb, setThumb] = useState<{ x: number; w: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current?.querySelector<HTMLElement>('button[aria-pressed="true"]');
+    setThumb(el ? { x: el.offsetLeft, w: el.offsetWidth } : null);
+  }, [value, options.map((o) => o.label).join('|')]);
   return (
-    <div className="segmented" role="group" aria-label={label}>
+    <div className="segmented" role="group" aria-label={label} ref={ref}>
+      {thumb && <span className="segmented-thumb" aria-hidden style={{ transform: `translateX(${thumb.x}px)`, width: thumb.w }} />}
       {options.map((o) => (
         <button key={o.value} type="button" aria-pressed={o.value === value} onClick={() => onChange(o.value)}>
-          {o.value === value && <motion.span layoutId={`seg-${id}`} className="segmented-thumb" transition={{ type: 'spring', stiffness: 560, damping: 42, mass: 0.7 }} />}
           <span className="segmented-label">{o.label}</span>
         </button>
       ))}

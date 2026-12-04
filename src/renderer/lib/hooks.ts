@@ -58,17 +58,53 @@ export function useProgress(task: ProgressEvent['task'] | ProgressEvent['task'][
 export const PageActiveContext = createContext(true);
 export const usePageActive = () => useContext(PageActiveContext);
 
-/** Repeats `fn` every `ms` while the page is on screen (and once when it comes back). */
-export function useInterval(fn: () => void, ms: number | null) {
+/**
+ * Keeps something mounted for `ms` after `open` turns false, so CSS can play
+ * an exit animation (class "closing") before it disappears.
+ */
+export function usePresence(open: boolean, ms = 150) {
+  const [mounted, setMounted] = useState(open);
+  useEffect(() => {
+    if (open) {
+      setMounted(true);
+      return;
+    }
+    const t = setTimeout(() => setMounted(false), ms);
+    return () => clearTimeout(t);
+  }, [open, ms]);
+  return { mounted: open || mounted, closing: !open && mounted };
+}
+
+/** True once the page has painted and `delay` ms have passed: for work that should not slow the first paint. */
+export function useAfterPaint(delay = 0) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const raf = requestAnimationFrame(() => {
+      t = setTimeout(() => setReady(true), delay);
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(t);
+    };
+  }, [delay]);
+  return ready;
+}
+
+/**
+ * Repeats `fn` every `ms` while the page is on screen. With `immediate` (the
+ * default) it also runs at once, and again when the page comes back.
+ */
+export function useInterval(fn: () => void, ms: number | null, immediate = true) {
   const ref = useRef(fn);
   ref.current = fn;
   const active = usePageActive();
   useEffect(() => {
     if (ms == null || !active) return;
-    ref.current();
+    if (immediate) ref.current();
     const id = setInterval(() => ref.current(), ms);
     return () => clearInterval(id);
-  }, [ms, active]);
+  }, [ms, active, immediate]);
 }
 
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;

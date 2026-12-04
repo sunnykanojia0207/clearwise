@@ -5,7 +5,7 @@ import { LaptopControls } from '../components/LaptopControls';
 import NumberFlow from '@number-flow/react';
 import { CheckCircle2, ChevronRight, Lightbulb, Cpu, HardDrive, Info, MemoryStick, ShieldCheck, Sparkles, Wifi } from '../components/icons';
 import { api } from '../lib/api';
-import { errorText, useAsync, useInterval } from '../lib/hooks';
+import { errorText, useAfterPaint, useAsync, useInterval } from '../lib/hooks';
 import { useStore } from '../lib/store';
 import { runCheckup, STEPS, type Finding } from '../lib/checkup';
 import { PageShell, type PageId } from '../components/Shell';
@@ -37,6 +37,12 @@ export function Overview({ go }: { go: (p: PageId) => void }) {
   const [stepId, setStepId] = useState<string | null>(null);
   const [fixing, setFixing] = useState<string | null>(null);
 
+  // Startup timing marker (read by the dev tour's Perf step).
+  useEffect(() => {
+    const w = window as unknown as { __cwHomeReady?: number };
+    requestAnimationFrame(() => { w.__cwHomeReady ??= performance.now(); });
+  }, []);
+
   const [stats, setStats] = useState<SystemStats | null>(null);
   const [cpuHistory, setCpuHistory] = useState<number[]>([]);
   useInterval(() => {
@@ -50,6 +56,8 @@ export function Overview({ go }: { go: (p: PageId) => void }) {
   const [saving, setSaving] = useState(false);
   const [cleanedAt, setCleanedAt] = useState(0);
   const sensors = useSensors();
+  // Secondary cards (drives, memory list, activity, quick controls) start just after the first paint.
+  const later = useAfterPaint(350);
   const freedTotal = (history.data ?? []).reduce((a, h) => a + h.freedBytes, 0);
 
   const saveReport = async () => {
@@ -323,12 +331,14 @@ export function Overview({ go }: { go: (p: PageId) => void }) {
         </div>
       </section>
 
-      <section aria-label="At a glance" className="home-grid">
-        <DrivesCard go={go} />
-        <TopMemoryCard go={go} />
-        <RecentCard go={go} uptimeSec={stats?.uptimeSec ?? null} refreshKey={cleanedAt} />
-        <LaptopControls compact />
-      </section>
+      {later && (
+        <section aria-label="At a glance" className="home-grid">
+          <DrivesCard go={go} />
+          <TopMemoryCard go={go} />
+          <RecentCard go={go} uptimeSec={stats?.uptimeSec ?? null} refreshKey={cleanedAt} />
+          <LaptopControls compact />
+        </section>
+      )}
     </PageShell>
   );
 }

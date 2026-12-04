@@ -95,6 +95,17 @@ export async function runTour(win: BrowserWindow, dir: string) {
         await shot(`act-${label.toLowerCase().replace(/\W+/g, '-')}`);
         continue;
       }
+      if (page === 'Perf') {
+        // Startup timing as the renderer saw it: script parse/run, first paint, Home ready.
+        const r = await js(`(() => {
+          const n = performance.getEntriesByType('navigation')[0];
+          const fcp = performance.getEntriesByName('first-contentful-paint')[0];
+          const scripts = performance.getEntriesByType('resource').filter((e) => e.name.endsWith('.js')).map((e) => Math.round(e.transferSize || e.encodedBodySize || 0));
+          return JSON.stringify({ domInteractive: Math.round(n.domInteractive), domContentLoaded: Math.round(n.domContentLoadedEventEnd), firstPaint: Math.round(fcp ? fcp.startTime : -1), homeReady: Math.round(window.__cwHomeReady || -1), jsKB: Math.round(scripts.reduce((a, b) => a + b, 0) / 1024), jsFiles: scripts.length });
+        })()`);
+        problems.push(`[perf] ${r}`);
+        continue;
+      }
       if (page.startsWith('Wait ')) {
         // "Wait 60": idle like a person reading Home, letting background warm-up run.
         await sleep(Number(page.slice(5)) * 1000);

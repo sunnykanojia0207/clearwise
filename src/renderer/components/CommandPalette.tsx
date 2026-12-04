@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Command } from 'cmdk';
-import { AnimatePresence, motion } from 'motion/react';
-import { SPRING_POP } from './Overlays';
+import { usePresence } from '../lib/hooks';
 import { Search } from './icons';
 import { useStore } from '../lib/store';
 import type { PageId } from './Shell';
@@ -52,6 +51,7 @@ export function CommandPalette({ open, onClose, go }: { open: boolean; onClose: 
     if (open) setQ('');
   }, [open]);
 
+  const { mounted, closing } = usePresence(open);
   const pool = ENTRIES.filter((e) => advanced || !e.advanced);
   // Group by destination page, in the order pages first appear.
   const groups = [...new Set(pool.map((e) => e.hint))].map((hint) => ({ hint, items: pool.filter((e) => e.hint === hint) }));
@@ -60,28 +60,10 @@ export function CommandPalette({ open, onClose, go }: { open: boolean; onClose: 
     go(e.page, e.action);
   };
 
+  if (!mounted) return null;
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          key="palette"
-          className="backdrop palette-backdrop"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.16 }}
-          onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-        >
-          <motion.div
-            className="palette"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Search Clearwise"
-            initial={{ opacity: 0, scale: 0.96, y: -8 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.98, y: -4, transition: { duration: 0.12 } }}
-            transition={SPRING_POP}
-          >
+    <div className={`backdrop palette-backdrop ${closing ? 'closing' : ''}`} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="palette" role="dialog" aria-modal="true" aria-label="Search Clearwise">
             <Command label="Search Clearwise" loop onKeyDown={(e) => e.key === 'Escape' && onClose()}>
               <div className="palette-input">
                 <Search size={17} aria-hidden />
@@ -106,9 +88,7 @@ export function CommandPalette({ open, onClose, go }: { open: boolean; onClose: 
                 <span><kbd>Enter</kbd> to open</span>
               </div>
             </Command>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+      </div>
+    </div>
   );
 }

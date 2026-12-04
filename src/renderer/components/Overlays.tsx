@@ -1,15 +1,17 @@
 import { useEffect, useRef } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { usePresence } from '../lib/hooks';
 import { Toaster } from 'sonner';
 import { CheckCircle2, Info, XCircle } from './icons';
 import { useStore } from '../lib/store';
 import { Button } from './ui';
 
-/** Shared springs so every overlay moves the same way. */
-export const SPRING_POP = { type: 'spring', stiffness: 460, damping: 34, mass: 0.8 } as const;
-
 export function ConfirmSheet() {
   const { confirmState } = useStore();
+  // Keep the last sheet's content while its exit animation plays.
+  const lastState = useRef(confirmState);
+  if (confirmState) lastState.current = confirmState;
+  const { mounted, closing } = usePresence(!!confirmState);
+  const sheet = confirmState ?? lastState.current;
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const lastFocus = useRef<Element | null>(null);
@@ -35,47 +37,26 @@ export function ConfirmSheet() {
     };
   }, [confirmState]);
 
+  if (!mounted || !sheet) return null;
   return (
-    <AnimatePresence>
-      {confirmState && (
-        <motion.div
-          key="sheet"
-          className="backdrop"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
-          onMouseDown={(e) => e.target === e.currentTarget && confirmState.resolve(false)}
-        >
-          <motion.div
-            className="sheet"
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="sheet-title"
-            aria-describedby="sheet-body"
-            initial={{ opacity: 0, scale: 0.94, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.97, y: 6, transition: { duration: 0.14 } }}
-            transition={SPRING_POP}
-          >
-            <h2 id="sheet-title" className="t-title3">
-              {confirmState.title}
-            </h2>
-            <div id="sheet-body" className="c-2">
-              {confirmState.message}
-            </div>
-            <div className="sheet-actions">
-              <Button ref={cancelRef} size="md" onClick={() => confirmState.resolve(false)}>
-                Cancel
-              </Button>
-              <Button ref={confirmRef} size="md" variant={confirmState.destructive ? 'destructive' : 'primary'} onClick={() => confirmState.resolve(true)}>
-                {confirmState.confirmLabel}
-              </Button>
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <div className={`backdrop ${closing ? 'closing' : ''}`} onMouseDown={(e) => e.target === e.currentTarget && confirmState?.resolve(false)}>
+      <div className="sheet" role="alertdialog" aria-modal="true" aria-labelledby="sheet-title" aria-describedby="sheet-body">
+        <h2 id="sheet-title" className="t-title3">
+          {sheet.title}
+        </h2>
+        <div id="sheet-body" className="c-2">
+          {sheet.message}
+        </div>
+        <div className="sheet-actions">
+          <Button ref={cancelRef} size="md" onClick={() => confirmState?.resolve(false)}>
+            Cancel
+          </Button>
+          <Button ref={confirmRef} size="md" variant={sheet.destructive ? 'destructive' : 'primary'} onClick={() => confirmState?.resolve(true)}>
+            {sheet.confirmLabel}
+          </Button>
+        </div>
+      </div>
+    </div>
   );
 }
 

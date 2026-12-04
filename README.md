@@ -121,7 +121,7 @@ tests/        unit tests and opt-in system probes
 build/        logo and app icons
 ```
 
-Built with Electron, React, TypeScript, Vite and Vitest. Design notes are in [DESIGN.md](DESIGN.md).
+Built with Electron, React, TypeScript, Vite and Vitest. Pages are split into their own chunks and loaded on demand, so the window opens quickly. Design notes are in [DESIGN.md](DESIGN.md).
 
 ## Contributing
 

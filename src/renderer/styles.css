@@ -2284,3 +2284,29 @@ button.stat:active {
 /* Switches placed directly on a page keep their natural width. */
 .page > .segmented { align-self: flex-start; }
 
+
+/* Overlays and switches without an animation library: CSS keyframes + transitions. */
+.backdrop { animation: cw-fade-in 180ms var(--ease) both; }
+.backdrop.closing { animation: cw-fade-out 150ms var(--ease) forwards; pointer-events: none; }
+.sheet { animation: cw-pop-in 340ms var(--ease-spring) both; }
+.palette { animation: cw-drop-in 300ms var(--ease-spring) both; }
+.backdrop.closing .sheet,
+.backdrop.closing .palette { animation: cw-pop-out 140ms var(--ease) forwards; }
+@keyframes cw-fade-in { from { opacity: 0; } }
+@keyframes cw-fade-out { to { opacity: 0; } }
+@keyframes cw-pop-in { from { opacity: 0; transform: scale(0.94) translateY(12px); } }
+@keyframes cw-drop-in { from { opacity: 0; transform: scale(0.96) translateY(-8px); } }
+@keyframes cw-pop-out { to { opacity: 0; transform: scale(0.97) translateY(4px); } }
+.segmented { position: relative; }
+.segmented button { position: relative; z-index: 1; }
+.segmented-thumb {
+  position: absolute;
+  inset: 3px auto 3px 0;
+  border-radius: 7px;
+  z-index: 0;
+  transition: transform 380ms var(--ease-spring), width 300ms var(--ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  .backdrop, .sheet, .palette, .backdrop.closing, .backdrop.closing .sheet, .backdrop.closing .palette { animation-duration: 1ms !important; }
+  .segmented-thumb { transition: none; }
+}
